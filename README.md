@@ -23,10 +23,9 @@ This "local-first" strategy keeps simple commands fast and instant, while comple
 
 # Pre-requisites
 
-- **Home Assistant** ≥ 2025.1
+- **Home Assistant** ≥ 2025.8
 - **Internet connectivity** (1min.ai API calls)
 - **1min.ai API key** from [1min.ai](https://1min.ai)
-- *(Optional)* `history` integration for maintaining conversational context (enabled by default)
 
 # Installation
 
@@ -71,13 +70,13 @@ You can customize options afterward by clicking **Options** on the integration c
 | Option | Description | Default |
 |--------|-------------|---------|
 | **AI Model** | Which model to use | `gpt-4o-mini` |
-| **System Prompt** | Custom instructions for the AI | English/French (auto-detected) |
-| **Local Control First** | Try local intents before API | `true` |
+| **System Prompt** | Instructions sent with the first message of a conversation | English, "answer in the user's language" |
+| **Local Control First** | Try Assist's local intents before calling 1min.ai | `true` |
 | **Web Search** | Enable web search in responses | `false` |
 | **Number of Search Sites** | Web search results to fetch | `3` |
 | **Max Search Words** | Word limit for extracted content | `1000` |
 | **Request Timeout** | API response timeout (seconds) | `60` |
-| **History Limit** | Conversation messages to keep | `10` |
+| **History Limit** | Messages of history 1min.ai takes into account | `10` |
 
 ## Supported Models
 
@@ -150,18 +149,22 @@ Check the logs for detailed request/response traces.
 
 The integration fires no public events (future enhancement).
 
-## Multiple Instances
+## Single instance
 
-You can create multiple 1min.ai integrations with different configurations (different models, prompts, etc.) by repeating the setup flow.
+Only one 1min.ai entry can be configured. Change the model, prompt or timeout from **Options**. An invalid API key triggers Home Assistant's re-authentication flow.
+
+## Local-first and the Assist pipeline
+
+The agent tries Assist's local intents itself (option *Local Control First*). Home Assistant's pipeline also has a native **Prefer handling commands locally** setting; either one works, you don't need both.
 
 # Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
 | **"Invalid API Key"** | Verify the key on [1min.ai dashboard](https://1min.ai), check internet connectivity |
-| **"Timeout"** | Increase `Request Timeout` in options (max 120s), verify 1min.ai API status |
+| **"Timeout"** | Increase `Request Timeout` in options (max 120s), check 1min.ai status |
 | **No local intent match** | Normal behavior — falls back to 1min.ai API for non-home-automation queries |
-| **No conversation history** | Ensure `History Limit > 0` in options; history persists per conversation thread |
+| **No conversation history** | History is kept by 1min.ai per Assist conversation (1h of inactivity max); check the debug logs for `Created new conversation` |
 | **Model not available** | Check your 1min.ai account plan; some models require paid subscriptions |
 
 # Resources
@@ -180,4 +183,4 @@ MIT License - See LICENSE file
 
 ---
 
-*This integration was created whit Claude.ai*
+*This integration was created with Claude.ai*

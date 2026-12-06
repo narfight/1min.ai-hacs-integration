@@ -51,5 +51,3 @@ ATTR_MODEL = "model"
 ATTR_WEB_SEARCH = "web_search"
 ATTR_IMAGES = "images"
 ATTR_CONVERSATION_ID = "conversation_id"
-
-TIMEOUT = DEFAULT_REQUEST_TIMEOUT

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -65,6 +65,20 @@ class OneMinAIConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    async def _async_validate_key(self, api_key: str) -> dict[str, str]:
+        """Return config flow errors for this API key (empty when valid)."""
+        client = OneMinAIClient(async_get_clientsession(self.hass), api_key)
+        try:
+            await client.validate(DEFAULT_MODEL)
+        except OneMinAIAuthError:
+            return {"base": "invalid_auth"}
+        except OneMinAIError:
+            return {"base": "cannot_connect"}
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Unexpected exception")
+            return {"base": "unknown"}
+        return {}
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -72,18 +86,8 @@ class OneMinAIConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            session = async_get_clientsession(self.hass)
-            client = OneMinAIClient(session, user_input[CONF_API_KEY])
-            try:
-                await client.validate(DEFAULT_MODEL)
-            except OneMinAIAuthError:
-                errors["base"] = "invalid_auth"
-            except OneMinAIError:
-                errors["base"] = "cannot_connect"
-            except Exception:  # noqa: BLE001
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
+            errors = await self._async_validate_key(user_input[CONF_API_KEY])
+            if not errors:
                 await self.async_set_unique_id(DOMAIN)
                 self._abort_if_unique_id_configured()
                 return self.async_create_entry(
@@ -103,6 +107,30 @@ class OneMinAIConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Start reauth when 1min.ai rejects the stored API key."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for a new API key."""
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            errors = await self._async_validate_key(user_input[CONF_API_KEY])
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    self._get_reauth_entry(),
+                    data_updates={CONF_API_KEY: user_input[CONF_API_KEY]},
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm", data_schema=STEP_USER_SCHEMA, errors=errors
         )
 
     @staticmethod

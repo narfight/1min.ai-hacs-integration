@@ -1,0 +1,74 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to 1min.ai",
+        "description": "Enter your 1min.ai API key (available in your 1min.ai account settings).",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate 1min.ai",
+        "description": "The 1min.ai API key was rejected. Enter a new API key.",
+        "data": {
+          "api_key": "API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid API key",
+      "cannot_connect": "Unable to connect to 1min.ai",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "1min.ai is already configured",
+      "reauth_successful": "API key updated"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "1min.ai options",
+        "data": {
+          "model": "AI model",
+          "system_prompt": "System prompt",
+          "local_control": "Handle home control commands locally first",
+          "web_search": "Enable web search",
+          "num_of_site": "Number of sites for web search",
+          "max_word": "Max words from web search",
+          "history_limit": "History message limit",
+          "request_timeout": "API request timeout (seconds)"
+        }
+      }
+    }
+  },
+  "services": {
+    "ask": {
+      "name": "Ask 1min.ai",
+      "description": "Sends a question to 1min.ai and returns the answer (use response_variable).",
+      "fields": {
+        "prompt": {
+          "name": "Prompt",
+          "description": "The question or instruction to send."
+        },
+        "model": {
+          "name": "Model",
+          "description": "AI model to use (defaults to the configured one)."
+        },
+        "web_search": {
+          "name": "Web search",
+          "description": "Enable web search for this request."
+        },
+        "images": {
+          "name": "Images",
+          "description": "1min.ai image paths (attachments.images)."
+        },
+        "conversation_id": {
+          "name": "Conversation ID",
+          "description": "UUID of an existing 1min.ai conversation to keep context."
+        }
+      }
+    }
+  }
+}

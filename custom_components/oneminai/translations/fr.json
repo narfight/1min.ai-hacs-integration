@@ -7,6 +7,13 @@
         "data": {
           "api_key": "Clé API"
         }
+      },
+      "reauth_confirm": {
+        "title": "Réauthentification 1min.ai",
+        "description": "La clé API 1min.ai a été refusée. Entrez une nouvelle clé API.",
+        "data": {
+          "api_key": "Clé API"
+        }
       }
     },
     "error": {
@@ -15,7 +22,8 @@
       "unknown": "Erreur inattendue"
     },
     "abort": {
-      "already_configured": "1min.ai est déjà configuré"
+      "already_configured": "1min.ai est déjà configuré",
+      "reauth_successful": "Clé API mise à jour"
     }
   },
   "options": {
@@ -25,11 +33,40 @@
         "data": {
           "model": "Modèle IA",
           "system_prompt": "Prompt système",
+          "local_control": "Traiter les commandes domotiques localement d'abord",
           "web_search": "Activer la recherche web",
           "num_of_site": "Nombre de sites pour la recherche",
           "max_word": "Mots max issus de la recherche web",
           "history_limit": "Limite de messages d'historique",
           "request_timeout": "Timeout pour les requêtes API (secondes)"
+        }
+      }
+    }
+  },
+  "services": {
+    "ask": {
+      "name": "Interroger 1min.ai",
+      "description": "Envoie une question à 1min.ai et retourne la réponse (utiliser response_variable).",
+      "fields": {
+        "prompt": {
+          "name": "Prompt",
+          "description": "La question ou instruction à envoyer."
+        },
+        "model": {
+          "name": "Modèle",
+          "description": "Modèle IA à utiliser (sinon celui configuré)."
+        },
+        "web_search": {
+          "name": "Recherche web",
+          "description": "Activer la recherche web pour cette requête."
+        },
+        "images": {
+          "name": "Images",
+          "description": "Chemins d'images 1min.ai (attachments.images)."
+        },
+        "conversation_id": {
+          "name": "ID de conversation",
+          "description": "UUID d'une conversation 1min.ai existante pour le contexte."
         }
       }
     }

@@ -1,16 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
 import aiohttp
-import async_timeout
 
 from .const import (
     CHAT_ENDPOINT,
     CHAT_TYPE,
     CONVERSATIONS_ENDPOINT,
-    TIMEOUT,
+    DEFAULT_REQUEST_TIMEOUT,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,9 +27,15 @@ class OneMinAIAuthError(OneMinAIError):
 class OneMinAIClient:
     """Minimal async client wrapping the Chat with AI endpoint."""
 
-    def __init__(self, session: aiohttp.ClientSession, api_key: str) -> None:
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        api_key: str,
+        timeout: float = DEFAULT_REQUEST_TIMEOUT,
+    ) -> None:
         self._session = session
         self._api_key = api_key
+        self._timeout = timeout
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -39,26 +45,30 @@ class OneMinAIClient:
         }
 
     async def _post(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """POST a JSON payload; the timeout covers headers AND body."""
         try:
-            async with async_timeout.timeout(TIMEOUT):
-                resp = await self._session.post(
+            async with (
+                asyncio.timeout(self._timeout),
+                self._session.post(
                     url, json=payload, headers=self._headers
-                )
-        except aiohttp.ClientError as err:
-            raise OneMinAIError(f"Connection error: {err}") from err
+                ) as resp,
+            ):
+                if resp.status in (401, 403):
+                    raise OneMinAIAuthError("Invalid API key")
+                if resp.status >= 400:
+                    body = await resp.text()
+                    raise OneMinAIError(f"HTTP {resp.status}: {body[:300]}")
+                data = await resp.json(content_type=None)
         except TimeoutError as err:
             raise OneMinAIError("Timeout talking to 1min.ai") from err
-
-        if resp.status in (401, 403):
-            raise OneMinAIAuthError("Invalid API key")
-        if resp.status >= 400:
-            body = await resp.text()
-            raise OneMinAIError(f"HTTP {resp.status}: {body[:300]}")
-
-        try:
-            return await resp.json(content_type=None)
+        except aiohttp.ClientError as err:
+            raise OneMinAIError(f"Connection error: {err}") from err
         except ValueError as err:
             raise OneMinAIError("Invalid JSON response from 1min.ai") from err
+
+        if not isinstance(data, dict):
+            raise OneMinAIError("Unexpected response type from 1min.ai")
+        return data
 
     async def validate(self, model: str) -> None:
         """Validate the API key with a tiny non-streaming request."""
@@ -69,11 +79,16 @@ class OneMinAIClient:
         payload = {"title": title, "type": CHAT_TYPE}
         try:
             data = await self._post(CONVERSATIONS_ENDPOINT, payload)
+        except OneMinAIAuthError:
+            raise
         except OneMinAIError as err:
             _LOGGER.warning("Could not create 1min.ai conversation: %s", err)
             return None
 
         conversation = data.get("conversation", data)
+        if not isinstance(conversation, dict):
+            _LOGGER.warning("Unexpected conversation response: %s", data)
+            return None
         uuid = conversation.get("uuid") or conversation.get("id")
         if not uuid:
             _LOGGER.warning("No uuid in conversation response: %s", data)
@@ -124,6 +139,8 @@ class OneMinAIClient:
     def _extract_answer(data: dict[str, Any]) -> str:
         """Extract the assistant text from an aiRecord response, defensively."""
         record = data.get("aiRecord", data)
+        if not isinstance(record, dict):
+            raise OneMinAIError("Could not extract answer from 1min.ai response")
 
         detail = record.get("aiRecordDetail") or {}
         result = (

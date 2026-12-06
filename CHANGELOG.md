@@ -1,36 +1,45 @@
 # Changelog
 
-Tous les changements notables de ce projet sont documentés dans ce fichier.
+## [1.2.0]
+
+### Fixed
+- Local-first was silently broken on recent Home Assistant (`default_agent.async_get_default_agent` no longer exists): every sentence went to the LLM. The default agent is now obtained with `conversation.async_get_agent`.
+- The "Request timeout" option was never applied (a constant was used). It is now passed to the API client and covers the response body too.
+- API response is read inside the `async with` block (connection was never released on errors).
+- Failed remote conversation creation cached `None`, so the system prompt was lost after the first message. Such conversations are no longer cached and the prompt is resent.
+- Conversation cache evicts least recently used entries until it is under the limit (was a single eviction) and uses a monotonic clock.
+- `oneminai.ask` is registered once in `async_setup` and always uses the loaded entry (was bound to the last entry set up and removed on unload).
+- `manifest.json`: removed the invalid `homeassistant` key (minimum version lives in `hacs.json`).
+- Added `translations/en.json` (custom integrations do not load `strings.json`) and moved service texts to translations.
+
+### Changed
+- No chat request at startup/reload anymore (it consumed credits and delayed setup). An invalid key is detected on first use and starts re-authentication.
+- Added re-authentication flow.
+- Conversation entity uses the chat log (`_async_handle_message`), so turns appear in Assist debug and traces; device registry entry added.
+- `CONTROL` feature only advertised when local control is enabled.
+- `entry.runtime_data` instead of `hass.data`; `asyncio.timeout` instead of `async_timeout`.
+- Minimum Home Assistant: 2025.8.
+
+### Removed
+- `requirements.txt`, `MODIFICATIONS.md`, duplicate `custom_components/icon.png`.
 
 ## [1.1.0] - 2025-01-15
 
 ### Added
-- Support de Home Assistant 2025.1+ (minimum requis)
-- Gestion de cache pour éviter les fuites mémoire
-  - TTL de 1 heure par conversation
-  - Limite max de 100 conversations simultanées
-- Logging amélioré pour le debug
-- Timeout configurable (par défaut 60s, au lieu de hardcodé 120s)
-- Documentation complète (README.md)
-- Support HACS officiel
+- Conversation cache with TTL (1 h) and size limit (100)
+- Better debug logging
+- Configurable timeout option (not wired until 1.2.0)
+- README, HACS support
 
 ### Changed
-- Amélioration de la gestion des exceptions (plus précises)
-- Stratégie "local d'abord" plus robuste avec meilleur logging
-- Manifest.json conforme HACS
+- More precise exception handling
+- HACS-compliant manifest
 
 ### Fixed
-- Fuite mémoire sur `_remote_conversations`
-- Gestion d'exceptions trop large dans `_async_try_local_intents`
-- Logging dans exceptions demasiado verbosos
+- Memory leak on `_remote_conversations`
 
-## [1.0.0] - 2024-XX-XX
+## [1.0.0]
 
-### Initial Release
-- Agent de conversation 1min.ai pour Home Assistant
-- Stratégie "local d'abord" pour exécution locale des intents
-- Support multi-modèles
-- Recherche web optionnelle
-- Historique conversationnel avec gestion du contexte
-- Support images dans les prompts
-- Support multilingue
+### Initial release
+- 1min.ai conversation agent for Home Assistant with local-first intents
+- Multi-model support, optional web search, conversation history, image prompts
