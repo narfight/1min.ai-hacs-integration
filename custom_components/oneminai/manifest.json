@@ -1,9 +1,13 @@
 {
   "domain": "oneminai",
   "name": "1min.ai",
-  "codeowners": ["@narfight"],
+  "codeowners": [
+    "@narfight"
+  ],
   "config_flow": true,
-  "dependencies": ["conversation"],
+  "dependencies": [
+    "conversation"
+  ],
   "documentation": "https://github.com/narfight/1min.ai-hacs-integration",
   "integration_type": "service",
   "iot_class": "cloud_polling",

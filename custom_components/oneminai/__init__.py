@@ -69,7 +69,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             DOMAIN
         )
         if not entries:
-            raise ServiceValidationError("1min.ai is not set up or not loaded")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="ask_not_loaded"
+            )
         entry = entries[0]
         # Defaults of the service: the first conversation agent of the entry.
         options = next(
@@ -95,9 +97,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         except OneMinAIAuthError as err:
             entry.async_start_reauth(hass)
-            raise HomeAssistantError(f"1min.ai authentication error: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="ask_auth_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
         except OneMinAIError as err:
-            raise HomeAssistantError(f"1min.ai error: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="api_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
         return {"response": answer}
 
     hass.services.async_register(

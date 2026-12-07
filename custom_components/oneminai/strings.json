@@ -163,6 +163,12 @@
     },
     "evaluate_invalid_answer": {
       "message": "1min.ai returned an invalid evaluation answer: {error}"
+    },
+    "ask_not_loaded": {
+      "message": "1min.ai is not set up or not loaded"
+    },
+    "ask_auth_error": {
+      "message": "1min.ai authentication error: {error}"
     }
   }
 }
