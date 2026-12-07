@@ -30,6 +30,7 @@ from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
 from .const import (
     CONF_API_KEY,
     CONF_HISTORY_LIMIT,
+    CONF_IMAGE_MODEL,
     CONF_LOCAL_CONTROL,
     CONF_MAX_WORD,
     CONF_MODEL,
@@ -38,6 +39,7 @@ from .const import (
     CONF_SYSTEM_PROMPT,
     CONF_WEB_SEARCH,
     DEFAULT_HISTORY_LIMIT,
+    DEFAULT_IMAGE_MODEL,
     DEFAULT_LOCAL_CONTROL,
     DEFAULT_MAX_WORD,
     DEFAULT_MODEL,
@@ -46,6 +48,7 @@ from .const import (
     DEFAULT_SYSTEM_PROMPT,
     DEFAULT_WEB_SEARCH,
     DOMAIN,
+    SUPPORTED_IMAGE_MODELS,
     SUPPORTED_MODELS,
 )
 
@@ -102,6 +105,7 @@ class OneMinAIConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_HISTORY_LIMIT: DEFAULT_HISTORY_LIMIT,
                         CONF_LOCAL_CONTROL: DEFAULT_LOCAL_CONTROL,
                         CONF_REQUEST_TIMEOUT: DEFAULT_REQUEST_TIMEOUT,
+                        CONF_IMAGE_MODEL: DEFAULT_IMAGE_MODEL,
                     },
                 )
 
@@ -159,6 +163,16 @@ class OneMinAIOptionsFlow(OptionsFlow):
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=SUPPORTED_MODELS,
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Required(
+                    CONF_IMAGE_MODEL,
+                    default=options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=SUPPORTED_IMAGE_MODELS,
                         custom_value=True,
                         mode=SelectSelectorMode.DROPDOWN,
                     )

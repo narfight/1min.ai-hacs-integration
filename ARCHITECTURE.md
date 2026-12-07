@@ -5,7 +5,7 @@ custom_components/oneminai/
 ├── __init__.py       # runtime_data (client), oneminai.ask service (registered in async_setup)
 ├── api.py            # async client for 1min.ai (chat-with-ai, conversations)
 ├── conversation.py   # Assist conversation entity, local-first, remote history cache
-├── ai_task.py        # AI Task entity (generate_data only)
+├── ai_task.py        # AI Task entity (generate_data, generate_image)
 ├── config_flow.py    # setup, reauth, options
 ├── const.py          # constants and defaults
 ├── services.yaml     # service fields (texts live in translations)
@@ -33,6 +33,10 @@ Assist -> OneMinAIConversationEntity._async_handle_message(user_input, chat_log)
 ## AI Task
 
 `OneMinAITaskEntity._async_generate_data`: one stateless `chat()` call with the HA system prompt, the instructions and, if `task.structure` is set, its JSON schema (`probatio.to_openapi`, fallback `voluptuous_openapi.convert` before HA 2026.9). The answer is parsed (code fences and surrounding prose tolerated); invalid JSON raises `HomeAssistantError(json_parse_error)`.
+
+### Image generation
+
+`OneMinAIClient.generate_image`: `POST /api/features` (`IMAGE_GENERATOR`, `async: true`, `promptObject: {prompt}`) -> poll `GET /api/results/{uuid}` every 2 s (3 min max) until `SUCCESS`/`FAILURE` -> download `temporaryUrl` without the API key (pre-signed). MIME type comes from the response, else from the file extension.
 
 ## API client
 

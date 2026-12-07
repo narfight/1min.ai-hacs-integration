@@ -183,7 +183,7 @@ class OneMinAIConversationEntity(
             is_new = cached is None
             if cached is None:
                 remote_id = await self._client.create_conversation(
-                    f"Home Assistant {conversation_id[:8]}"
+                    f"Home Assistant {conversation_id[:8]}", model
                 )
                 _LOGGER.debug("Created new conversation: %s", conversation_id)
             else:

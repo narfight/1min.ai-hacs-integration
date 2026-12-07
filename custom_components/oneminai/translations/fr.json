@@ -38,7 +38,8 @@
           "num_of_site": "Nombre de sites pour la recherche",
           "max_word": "Mots max issus de la recherche web",
           "history_limit": "Limite de messages d'historique",
-          "request_timeout": "Timeout pour les requêtes API (secondes)"
+          "request_timeout": "Timeout pour les requêtes API (secondes)",
+          "image_model": "Modèle de génération d'image (AI Task)"
         }
       }
     }

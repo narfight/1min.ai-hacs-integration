@@ -1,4 +1,4 @@
-"""AI Task platform for 1min.ai (generate_data only)."""
+"""AI Task platform for 1min.ai (generate_data and generate_image)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import OneMinAIConfigEntry
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
-from .const import CONF_MODEL, DEFAULT_MODEL, DOMAIN
+from .const import (
+    CONF_IMAGE_MODEL,
+    CONF_MODEL,
+    DEFAULT_IMAGE_MODEL,
+    DEFAULT_MODEL,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,13 +77,16 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
     """1min.ai AI Task entity.
 
     1min.ai has no native structured output: the JSON schema is put in the
-    prompt and the answer is parsed. Attachments, image generation and
-    evaluation are not supported.
+    prompt and the answer is parsed. Attachments and evaluation are not
+    supported.
     """
 
     _attr_has_entity_name = True
     _attr_translation_key = "ai_task_data"
-    _attr_supported_features = ai_task.AITaskEntityFeature.GENERATE_DATA
+    _attr_supported_features = (
+        ai_task.AITaskEntityFeature.GENERATE_DATA
+        | ai_task.AITaskEntityFeature.GENERATE_IMAGE
+    )
 
     def __init__(self, entry: OneMinAIConfigEntry) -> None:
         """Initialize the entity."""
@@ -154,4 +163,34 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
 
         return ai_task.GenDataTaskResult(
             conversation_id=chat_log.conversation_id, data=data
+        )
+
+    async def _async_generate_image(
+        self,
+        task: ai_task.GenImageTask,
+        chat_log: conversation.ChatLog,
+    ) -> ai_task.GenImageTaskResult:
+        """Handle a generate image task (async job on 1min.ai, then download)."""
+        model = self._entry.options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL)
+        try:
+            image = await self._client.generate_image(task.instructions, model)
+        except OneMinAIAuthError as err:
+            self._entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="api_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        except OneMinAIError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="api_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+        return ai_task.GenImageTaskResult(
+            image_data=image.data,
+            conversation_id=chat_log.conversation_id,
+            mime_type=image.mime_type,
+            model=image.model,
         )

@@ -75,17 +75,18 @@ You can customize options afterward by clicking **Options** on the integration c
 | **Web Search** | Enable web search in responses | `false` |
 | **Number of Search Sites** | Web search results to fetch | `3` |
 | **Max Search Words** | Word limit for extracted content | `1000` |
-| **Request Timeout** | API response timeout (seconds) | `60` |
+| **Request Timeout** | Timeout of each API request (seconds) | `60` |
+| **Image model** | Model used by `ai_task.generate_image` | `gpt-image-1-mini` |
 | **History Limit** | Messages of history 1min.ai takes into account | `10` |
 
 ## Supported Models
 
-Indicative list (availability depends on your 1min.ai account):
+Indicative list (model IDs quoted in the [1min.ai docs](https://docs.1min.ai/docs/api/openai-compatible); availability depends on your account, any ID can be typed in the options):
 
-- **OpenAI**: `gpt-4o-mini`, `gpt-4o`, `gpt-4-turbo`
-- **Anthropic**: `claude-3-5-sonnet-20240620`, `claude-3-haiku-20240307`
-- **Google**: `gemini-1.5-pro`, `gemini-1.5-flash`
-- **Other**: `mistral-large-latest`, `deepseek-chat`
+- **OpenAI**: `gpt-4o-mini`, `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini`, `gpt-5`, `gpt-5-mini`
+- **Other**: `deepseek-flash`, `qwen-plus`, `mistral-large-latest`
+
+Image generation (AI Task): `gpt-image-1-mini` (default), `gpt-image-1`, `gpt-image-2`.
 
 # Use it
 
@@ -129,7 +130,7 @@ Retrieve the response in a subsequent action:
 
 ## Via AI Task (`ai_task.generate_data`)
 
-The integration adds an **AI Task** entity (`ai_task.1min_ai`) that supports [`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/): free text or structured data, used by automations, scripts, template entities and the **Suggest** button. Select it in **Settings > System > AI** to make it the preferred entity for data generation.
+The integration adds an **AI Task** entity (`ai_task.1min_ai`) that supports [`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/) (free text or structured data, used by automations, scripts, template entities and the **Suggest** button) and `ai_task.generate_image`. Select it in **Settings > System > AI** to make it the preferred entity for data generation.
 
 ```yaml
 action: ai_task.generate_data
@@ -142,7 +143,20 @@ response_variable: result
 
 With `structure`, the JSON schema is added to the prompt and the answer is parsed (1min.ai has no native structured output), so a weak model may occasionally return invalid JSON. The task uses the model set in **Options**, one stateless request each, without web search.
 
-**Not supported:** `attachments`, `ai_task.generate_image`, `ai_task.evaluate`.
+### Image generation
+
+```yaml
+action: ai_task.generate_image
+data:
+  task_name: "Weather picture"
+  instructions: "New York when the weather is {{ states('weather.home') }}"
+response_variable: generated_image
+# -> {{ generated_image.url }}
+```
+
+The request runs as an asynchronous job on 1min.ai (`async: true`) and is polled until done (3 minutes max), then the image is downloaded from its signed URL. Only the prompt is sent, so the model's documented defaults apply (for `gpt-image-1-mini`: 1024x1024, medium quality, PNG). A non-GPT image model may need parameters this integration does not send. One image is generated per call and costs 1min.ai credits.
+
+**Not supported:** `attachments` (the Asset API exists but is not wired), `ai_task.evaluate`.
 
 # Advanced
 

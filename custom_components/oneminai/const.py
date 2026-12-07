@@ -3,8 +3,11 @@ DOMAIN = "oneminai"
 API_BASE_URL = "https://api.1min.ai/api"
 CHAT_ENDPOINT = f"{API_BASE_URL}/chat-with-ai"
 CONVERSATIONS_ENDPOINT = f"{API_BASE_URL}/conversations"
+FEATURES_ENDPOINT = f"{API_BASE_URL}/features"
+RESULTS_ENDPOINT = f"{API_BASE_URL}/results"
 
 CHAT_TYPE = "UNIFY_CHAT_WITH_AI"
+IMAGE_TYPE = "IMAGE_GENERATOR"
 
 CONF_API_KEY = "api_key"
 CONF_MODEL = "model"
@@ -15,6 +18,7 @@ CONF_HISTORY_LIMIT = "history_limit"
 CONF_SYSTEM_PROMPT = "system_prompt"
 CONF_LOCAL_CONTROL = "local_control"
 CONF_REQUEST_TIMEOUT = "request_timeout"
+CONF_IMAGE_MODEL = "image_model"
 
 DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_WEB_SEARCH = False
@@ -23,6 +27,12 @@ DEFAULT_MAX_WORD = 1000
 DEFAULT_HISTORY_LIMIT = 10
 DEFAULT_LOCAL_CONTROL = True
 DEFAULT_REQUEST_TIMEOUT = 60
+DEFAULT_IMAGE_MODEL = "gpt-image-1-mini"
+
+# Image generation runs asynchronously on 1min.ai and is polled until done.
+IMAGE_MAX_WAIT = 180  # seconds, total
+IMAGE_POLL_INTERVAL = 2  # seconds
+IMAGE_MAX_BYTES = 25 * 1024 * 1024
 DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful voice assistant integrated into Home Assistant. "
     "Answer concisely and in the language of the user."
@@ -32,17 +42,24 @@ DEFAULT_SYSTEM_PROMPT = (
 MAX_CONVERSATION_CACHE = 100
 CONVERSATION_CACHE_TTL = 3600  # 1 hour
 
-# Liste indicative de modèles courants exposés par 1min.ai
+# Liste indicative (IDs cités dans la doc 1min.ai, la liste réelle dépend du compte)
 SUPPORTED_MODELS = [
     "gpt-4o-mini",
     "gpt-4o",
-    "gpt-4-turbo",
-    "claude-3-5-sonnet-20240620",
-    "claude-3-haiku-20240307",
-    "gemini-1.5-pro",
-    "gemini-1.5-flash",
+    "gpt-4.1",
+    "gpt-4.1-mini",
+    "gpt-5",
+    "gpt-5-mini",
+    "deepseek-flash",
+    "qwen-plus",
     "mistral-large-latest",
-    "deepseek-chat",
+]
+
+# Modèles d'image dont les paramètres par défaut sont documentés
+SUPPORTED_IMAGE_MODELS = [
+    "gpt-image-1-mini",
+    "gpt-image-1",
+    "gpt-image-2",
 ]
 
 SERVICE_ASK = "ask"

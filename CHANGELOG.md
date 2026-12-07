@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0]
+
+### Added
+- `ai_task.generate_image`: asynchronous `IMAGE_GENERATOR` job on 1min.ai, polled through the Get Result API, image downloaded from its signed URL. New option **Image model** (default `gpt-image-1-mini`).
+- 1min.ai error messages (`error.code: message`) are shown instead of the raw body.
+
+### Fixed
+- Creating a remote conversation did not send the required `model`, so the request could be rejected and chats stayed stateless.
+
+### Changed
+- Model list refreshed with IDs quoted in the 1min.ai docs (removed `claude-3-*` and `gemini-1.5-*`, which are not documented). Any ID can still be typed.
+
 ## [1.3.0]
 
 ### Added
