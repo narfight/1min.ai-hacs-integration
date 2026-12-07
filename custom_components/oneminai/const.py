@@ -19,6 +19,8 @@ CONF_SYSTEM_PROMPT = "system_prompt"
 CONF_LOCAL_CONTROL = "local_control"
 CONF_REQUEST_TIMEOUT = "request_timeout"
 CONF_IMAGE_MODEL = "image_model"
+CONF_IMAGE_SIZE = "image_size"
+CONF_IMAGE_QUALITY = "image_quality"
 
 DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_WEB_SEARCH = False
@@ -28,6 +30,8 @@ DEFAULT_HISTORY_LIMIT = 10
 DEFAULT_LOCAL_CONTROL = True
 DEFAULT_REQUEST_TIMEOUT = 60
 DEFAULT_IMAGE_MODEL = "gpt-image-1-mini"
+DEFAULT_IMAGE_SIZE = "1024x1024"
+DEFAULT_IMAGE_QUALITY = "medium"
 
 # Image generation runs asynchronously on 1min.ai and is polled until done.
 IMAGE_MAX_WAIT = 180  # seconds, total
@@ -61,6 +65,12 @@ SUPPORTED_IMAGE_MODELS = [
     "gpt-image-1",
     "gpt-image-2",
 ]
+
+# GPT image models: 1min.ai rejects the request (HTTP 400 MISSING_REQUIRED_FIELDS)
+# when size and quality are missing, even though the docs list them as optional.
+GPT_IMAGE_MODEL_PREFIX = "gpt-image"
+SUPPORTED_IMAGE_SIZES = ["1024x1024", "1536x1024", "1024x1536"]
+SUPPORTED_IMAGE_QUALITIES = ["low", "medium", "high"]
 
 SERVICE_ASK = "ask"
 ATTR_PROMPT = "prompt"

@@ -36,7 +36,7 @@ Assist -> OneMinAIConversationEntity._async_handle_message(user_input, chat_log)
 
 ### Image generation
 
-`OneMinAIClient.generate_image`: `POST /api/features` (`IMAGE_GENERATOR`, `async: true`, `promptObject: {prompt}`) -> poll `GET /api/results/{uuid}` every 2 s (3 min max) until `SUCCESS`/`FAILURE` -> download `temporaryUrl` without the API key (pre-signed). MIME type comes from the response, else from the file extension.
+`OneMinAIClient.generate_image`: `POST /api/features` (`IMAGE_GENERATOR`, `async: true`, `promptObject: {prompt, n, size, quality}` for `gpt-image-*` models, `{prompt}` otherwise) -> poll `GET /api/results/{uuid}` every 2 s (3 min max) until `SUCCESS`/`FAILURE` -> download `temporaryUrl` without the API key (pre-signed). MIME type comes from the response, else from the file extension.
 
 ## API client
 

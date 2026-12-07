@@ -18,8 +18,12 @@ from . import OneMinAIConfigEntry
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
 from .const import (
     CONF_IMAGE_MODEL,
+    CONF_IMAGE_QUALITY,
+    CONF_IMAGE_SIZE,
     CONF_MODEL,
     DEFAULT_IMAGE_MODEL,
+    DEFAULT_IMAGE_QUALITY,
+    DEFAULT_IMAGE_SIZE,
     DEFAULT_MODEL,
     DOMAIN,
 )
@@ -173,7 +177,14 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
         """Handle a generate image task (async job on 1min.ai, then download)."""
         model = self._entry.options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL)
         try:
-            image = await self._client.generate_image(task.instructions, model)
+            image = await self._client.generate_image(
+                task.instructions,
+                model,
+                size=self._entry.options.get(CONF_IMAGE_SIZE, DEFAULT_IMAGE_SIZE),
+                quality=self._entry.options.get(
+                    CONF_IMAGE_QUALITY, DEFAULT_IMAGE_QUALITY
+                ),
+            )
         except OneMinAIAuthError as err:
             self._entry.async_start_reauth(self.hass)
             raise HomeAssistantError(

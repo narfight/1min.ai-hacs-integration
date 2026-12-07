@@ -39,7 +39,9 @@
           "max_word": "Mots max issus de la recherche web",
           "history_limit": "Limite de messages d'historique",
           "request_timeout": "Timeout pour les requêtes API (secondes)",
-          "image_model": "Modèle de génération d'image (AI Task)"
+          "image_model": "Modèle de génération d'image (AI Task)",
+          "image_size": "Taille de l'image (AI Task)",
+          "image_quality": "Qualité de l'image (AI Task)"
         }
       }
     }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.1]
+
+### Fixed
+- `ai_task.generate_image` failed with `HTTP 400 MISSING_REQUIRED_FIELDS` on `gpt-image-1` (and would on `gpt-image-2`): `size` and `quality` are required by the API even though the docs list them as optional for some models. They are now always sent for `gpt-image-*` models.
+
+### Added
+- New options **Image size** (`1024x1024`, `1536x1024`, `1024x1536`) and **Image quality** (`low`, `medium`, `high`), used by `ai_task.generate_image`. Defaults: `1024x1024`, `medium`.
+
 ## [1.4.0]
 
 ### Added

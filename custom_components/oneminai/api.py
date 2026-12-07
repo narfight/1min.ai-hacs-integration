@@ -14,7 +14,10 @@ from .const import (
     CHAT_TYPE,
     CONVERSATIONS_ENDPOINT,
     DEFAULT_REQUEST_TIMEOUT,
+    DEFAULT_IMAGE_QUALITY,
+    DEFAULT_IMAGE_SIZE,
     FEATURES_ENDPOINT,
+    GPT_IMAGE_MODEL_PREFIX,
     IMAGE_MAX_BYTES,
     IMAGE_MAX_WAIT,
     IMAGE_POLL_INTERVAL,
@@ -169,13 +172,23 @@ class OneMinAIClient:
         data = await self._post(CHAT_ENDPOINT, payload)
         return self._extract_answer(data)
 
-    async def generate_image(self, prompt: str, model: str) -> GeneratedImage:
+    async def generate_image(
+        self,
+        prompt: str,
+        model: str,
+        size: str = DEFAULT_IMAGE_SIZE,
+        quality: str = DEFAULT_IMAGE_QUALITY,
+    ) -> GeneratedImage:
         """Generate one image (async job + polling) and download it."""
+        prompt_object: dict[str, Any] = {"prompt": prompt}
+        if model.startswith(GPT_IMAGE_MODEL_PREFIX):
+            # Required by 1min.ai for the GPT image models.
+            prompt_object.update({"n": 1, "size": size, "quality": quality})
         payload = {
             "type": IMAGE_TYPE,
             "model": model,
             "async": True,
-            "promptObject": {"prompt": prompt},
+            "promptObject": prompt_object,
         }
         record = (await self._post(FEATURES_ENDPOINT, payload)).get("aiRecord")
 

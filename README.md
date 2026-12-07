@@ -77,6 +77,8 @@ You can customize options afterward by clicking **Options** on the integration c
 | **Max Search Words** | Word limit for extracted content | `1000` |
 | **Request Timeout** | Timeout of each API request (seconds) | `60` |
 | **Image model** | Model used by `ai_task.generate_image` | `gpt-image-1-mini` |
+| **Image size** | Size sent for `gpt-image-*` models (`1024x1024`, `1536x1024`, `1024x1536`) | `1024x1024` |
+| **Image quality** | Quality sent for `gpt-image-*` models (`low`, `medium`, `high`) | `medium` |
 | **History Limit** | Messages of history 1min.ai takes into account | `10` |
 
 ## Supported Models
@@ -154,7 +156,7 @@ response_variable: generated_image
 # -> {{ generated_image.url }}
 ```
 
-The request runs as an asynchronous job on 1min.ai (`async: true`) and is polled until done (3 minutes max), then the image is downloaded from its signed URL. Only the prompt is sent, so the model's documented defaults apply (for `gpt-image-1-mini`: 1024x1024, medium quality, PNG). A non-GPT image model may need parameters this integration does not send. One image is generated per call and costs 1min.ai credits.
+The request runs as an asynchronous job on 1min.ai (`async: true`) and is polled until done (3 minutes max), then the image is downloaded from its signed URL. For `gpt-image-*` models the prompt is sent with `n`, `size` and `quality` (set in the options; the API rejects the request without `size` and `quality`). For any other image model only the prompt is sent, so it may need parameters this integration does not send. One image is generated per call and costs 1min.ai credits.
 
 **Not supported:** `attachments` (the Asset API exists but is not wired), `ai_task.evaluate`.
 
