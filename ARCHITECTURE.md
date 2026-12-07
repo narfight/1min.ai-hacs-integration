@@ -5,6 +5,7 @@ custom_components/oneminai/
 ├── __init__.py       # runtime_data (client), oneminai.ask service (registered in async_setup)
 ├── api.py            # async client for 1min.ai (chat-with-ai, conversations)
 ├── conversation.py   # Assist conversation entity, local-first, remote history cache
+├── ai_task.py        # AI Task entity (generate_data only)
 ├── config_flow.py    # setup, reauth, options
 ├── const.py          # constants and defaults
 ├── services.yaml     # service fields (texts live in translations)
@@ -28,6 +29,10 @@ Assist -> OneMinAIConversationEntity._async_handle_message(user_input, chat_log)
        OneMinAIClient.chat() -> answer
        chat_log.async_add_assistant_content_without_tools(answer)
 ```
+
+## AI Task
+
+`OneMinAITaskEntity._async_generate_data`: one stateless `chat()` call with the HA system prompt, the instructions and, if `task.structure` is set, its JSON schema (`probatio.to_openapi`, fallback `voluptuous_openapi.convert` before HA 2026.9). The answer is parsed (code fences and surrounding prose tolerated); invalid JSON raises `HomeAssistantError(json_parse_error)`.
 
 ## API client
 

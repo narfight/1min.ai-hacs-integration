@@ -70,5 +70,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "ai_task": {
+      "ai_task_data": {
+        "name": "Tâche IA"
+      }
+    }
+  },
+  "exceptions": {
+    "api_error": {
+      "message": "Erreur 1min.ai : {error}"
+    },
+    "json_parse_error": {
+      "message": "1min.ai n'a pas renvoyé un JSON valide pour la structure demandée"
+    }
   }
 }

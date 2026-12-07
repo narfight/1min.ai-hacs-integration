@@ -127,6 +127,23 @@ Retrieve the response in a subsequent action:
     message: "{{ ia_response.response }}"
 ```
 
+## Via AI Task (`ai_task.generate_data`)
+
+The integration adds an **AI Task** entity (`ai_task.1min_ai`) that supports [`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/): free text or structured data, used by automations, scripts, template entities and the **Suggest** button. Select it in **Settings > System > AI** to make it the preferred entity for data generation.
+
+```yaml
+action: ai_task.generate_data
+data:
+  task_name: "Garage door comment"
+  instructions: "Write a funny reminder that the garage door is open."
+response_variable: result
+# -> {{ result.data }}
+```
+
+With `structure`, the JSON schema is added to the prompt and the answer is parsed (1min.ai has no native structured output), so a weak model may occasionally return invalid JSON. The task uses the model set in **Options**, one stateless request each, without web search.
+
+**Not supported:** `attachments`, `ai_task.generate_image`, `ai_task.evaluate`.
+
 # Advanced
 
 ## Debugging

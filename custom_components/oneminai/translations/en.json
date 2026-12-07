@@ -70,5 +70,20 @@
         }
       }
     }
+  },
+  "entity": {
+    "ai_task": {
+      "ai_task_data": {
+        "name": "AI Task"
+      }
+    }
+  },
+  "exceptions": {
+    "api_error": {
+      "message": "1min.ai error: {error}"
+    },
+    "json_parse_error": {
+      "message": "1min.ai did not return valid JSON for the requested structure"
+    }
   }
 }

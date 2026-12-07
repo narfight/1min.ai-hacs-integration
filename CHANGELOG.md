@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.0]
+
+### Added
+- AI Task platform: `ai_task.generate_data` (text and structured data, **Suggest** button). Structured output is obtained by putting the JSON schema in the prompt and parsing the answer. No attachments, image generation or evaluation.
+
 ## [1.2.0]
 
 ### Fixed
