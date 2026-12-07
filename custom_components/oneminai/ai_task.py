@@ -1,4 +1,8 @@
-"""AI Task platform for 1min.ai (generate_data and generate_image)."""
+"""AI Task platform for 1min.ai: one entity per specialisation.
+
+Data (generate_data), Image (generate_image) and Decisions (evaluate) are
+separate subentries, each with its own model and options.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.components import ai_task, conversation
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -27,6 +32,9 @@ from .const import (
     DEFAULT_IMAGE_SIZE,
     DEFAULT_MODEL,
     DOMAIN,
+    SUBENTRY_AI_TASK_DATA,
+    SUBENTRY_AI_TASK_EVALUATE,
+    SUBENTRY_AI_TASK_IMAGE,
 )
 from .evaluate import (
     EvaluationParseError,
@@ -47,8 +55,24 @@ async def async_setup_entry(
     entry: OneMinAIConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the AI Task entity."""
-    async_add_entities([OneMinAITaskEntity(entry)])
+    """Set up one AI Task entity per AI Task subentry."""
+    for subentry in entry.subentries.values():
+        entity: OneMinAIBaseTaskEntity
+        if subentry.subentry_type == SUBENTRY_AI_TASK_DATA:
+            entity = OneMinAIDataEntity(entry, subentry)
+        elif subentry.subentry_type == SUBENTRY_AI_TASK_IMAGE:
+            entity = OneMinAIImageEntity(entry, subentry)
+        elif subentry.subentry_type == SUBENTRY_AI_TASK_EVALUATE:
+            if _EVALUATE_FEATURE is None:
+                _LOGGER.warning(
+                    "Decisions need Home Assistant 2026.11 or newer: %s is not added",
+                    subentry.title,
+                )
+                continue
+            entity = OneMinAIEvaluateEntity(entry, subentry)
+        else:
+            continue
+        async_add_entities([entity], config_subentry_id=subentry.subentry_id)
 
 
 def _structure_to_json_schema(
@@ -85,35 +109,35 @@ def _read_attachment(path: Path) -> bytes:
         raise OneMinAIError(f"Cannot read attachment {path.name}: {err}") from err
 
 
-class OneMinAITaskEntity(ai_task.AITaskEntity):
-    """1min.ai AI Task entity.
-
-    1min.ai has no native structured output: the JSON schema is put in the
-    prompt and the answer is parsed. Evaluation (Decisions) works the same
-    way: the probabilities are stated by the model, not token likelihoods.
-    Attachments are uploaded through the Asset API (images and files).
-    """
+class OneMinAIBaseTaskEntity(ai_task.AITaskEntity):
+    """Common part of the 1min.ai AI Task entities (one per subentry)."""
 
     _attr_has_entity_name = True
-    _attr_translation_key = "ai_task_data"
-    _attr_supported_features = (
-        ai_task.AITaskEntityFeature.GENERATE_DATA
-        | ai_task.AITaskEntityFeature.GENERATE_IMAGE
-        | ai_task.AITaskEntityFeature.SUPPORT_ATTACHMENTS
-        | (_EVALUATE_FEATURE or ai_task.AITaskEntityFeature(0))
-    )
+    _attr_name = None
 
-    def __init__(self, entry: OneMinAIConfigEntry) -> None:
+    def __init__(self, entry: OneMinAIConfigEntry, subentry: ConfigSubentry) -> None:
         """Initialize the entity."""
         self._entry = entry
+        self._subentry = subentry
         self._client: OneMinAIClient = entry.runtime_data
-        self._attr_unique_id = f"{entry.entry_id}_ai_task"
+        self._attr_unique_id = subentry.subentry_id
         self._attr_device_info = dr.DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
+            identifiers={(DOMAIN, subentry.subentry_id)},
+            name=subentry.title,
             manufacturer="1min.ai",
+            model=subentry.data.get(CONF_MODEL) or subentry.data.get(CONF_IMAGE_MODEL),
             entry_type=dr.DeviceEntryType.SERVICE,
         )
+
+    def _raise_api_error(self, err: OneMinAIError) -> None:
+        """Map a 1min.ai error to a HomeAssistantError (starts reauth on 401/403)."""
+        if isinstance(err, OneMinAIAuthError):
+            self._entry.async_start_reauth(self.hass)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="api_error",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
     async def _async_chat(
         self,
@@ -145,23 +169,26 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
                     )
             return await self._client.chat(
                 prompt=prompt,
-                model=self._entry.options.get(CONF_MODEL, DEFAULT_MODEL),
+                model=self._subentry.data.get(CONF_MODEL, DEFAULT_MODEL),
                 images=images or None,
                 files=files or None,
             )
-        except OneMinAIAuthError as err:
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="api_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
         except OneMinAIError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="api_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            self._raise_api_error(err)
+            raise  # pragma: no cover (_raise_api_error always raises)
+
+
+class OneMinAIDataEntity(OneMinAIBaseTaskEntity):
+    """AI Task "Data": ai_task.generate_data (text or structured), with attachments.
+
+    1min.ai has no native structured output: the JSON schema is put in the
+    prompt and the answer is parsed.
+    """
+
+    _attr_supported_features = (
+        ai_task.AITaskEntityFeature.GENERATE_DATA
+        | ai_task.AITaskEntityFeature.SUPPORT_ATTACHMENTS
+    )
 
     async def _async_generate_data(
         self,
@@ -211,41 +238,31 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
             conversation_id=chat_log.conversation_id, data=data
         )
 
+
+class OneMinAIImageEntity(OneMinAIBaseTaskEntity):
+    """AI Task "Image": ai_task.generate_image (async job on 1min.ai)."""
+
+    _attr_supported_features = ai_task.AITaskEntityFeature.GENERATE_IMAGE
+
     async def _async_generate_image(
         self,
         task: ai_task.GenImageTask,
         chat_log: conversation.ChatLog,
     ) -> ai_task.GenImageTaskResult:
         """Handle a generate image task (async job on 1min.ai, then download)."""
-        if task.attachments:
-            # No reference image is sent to the image models: do not ignore it silently.
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="image_attachments_not_supported",
-            )
-        model = self._entry.options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL)
+        model = self._subentry.data.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL)
         try:
             image = await self._client.generate_image(
                 task.instructions,
                 model,
-                size=self._entry.options.get(CONF_IMAGE_SIZE, DEFAULT_IMAGE_SIZE),
-                quality=self._entry.options.get(
+                size=self._subentry.data.get(CONF_IMAGE_SIZE, DEFAULT_IMAGE_SIZE),
+                quality=self._subentry.data.get(
                     CONF_IMAGE_QUALITY, DEFAULT_IMAGE_QUALITY
                 ),
             )
-        except OneMinAIAuthError as err:
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="api_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
         except OneMinAIError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="api_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            self._raise_api_error(err)
+            raise  # pragma: no cover
 
         return ai_task.GenImageTaskResult(
             image_data=image.data,
@@ -253,6 +270,18 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
             mime_type=image.mime_type,
             model=image.model,
         )
+
+
+class OneMinAIEvaluateEntity(OneMinAIBaseTaskEntity):
+    """AI Task "Decisions": ai_task.evaluate (noul / choice / score questions).
+
+    The probabilities are stated by the model, not token likelihoods.
+    """
+
+    _attr_supported_features = (
+        (_EVALUATE_FEATURE or ai_task.AITaskEntityFeature(0))
+        | ai_task.AITaskEntityFeature.SUPPORT_ATTACHMENTS
+    )
 
     async def _async_evaluate(
         self, task: ai_task.EvaluationTask

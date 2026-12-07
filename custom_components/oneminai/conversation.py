@@ -7,10 +7,11 @@ from typing import Literal
 
 from homeassistant.components import conversation
 from homeassistant.const import MATCH_ALL
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import intent
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import OneMinAIConfigEntry
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
@@ -32,6 +33,7 @@ from .const import (
     DEFAULT_WEB_SEARCH,
     DOMAIN,
     MAX_CONVERSATION_CACHE,
+    SUBENTRY_CONVERSATION,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,10 +42,16 @@ _LOGGER = logging.getLogger(__name__)
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: OneMinAIConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the conversation entity."""
-    async_add_entities([OneMinAIConversationEntity(entry)])
+    """Set up one conversation entity per conversation subentry."""
+    for subentry in entry.subentries.values():
+        if subentry.subentry_type != SUBENTRY_CONVERSATION:
+            continue
+        async_add_entities(
+            [OneMinAIConversationEntity(entry, subentry)],
+            config_subentry_id=subentry.subentry_id,
+        )
 
 
 class OneMinAIConversationEntity(
@@ -54,19 +62,21 @@ class OneMinAIConversationEntity(
     _attr_has_entity_name = True
     _attr_name = None
 
-    def __init__(self, entry: OneMinAIConfigEntry) -> None:
+    def __init__(self, entry: OneMinAIConfigEntry, subentry: ConfigSubentry) -> None:
         """Initialize the agent."""
         self._entry = entry
+        self._subentry = subentry
         self._client: OneMinAIClient = entry.runtime_data
-        self._attr_unique_id = entry.entry_id
+        self._attr_unique_id = subentry.subentry_id
         self._attr_device_info = dr.DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
+            identifiers={(DOMAIN, subentry.subentry_id)},
+            name=subentry.title,
             manufacturer="1min.ai",
+            model=subentry.data.get(CONF_MODEL, DEFAULT_MODEL),
             entry_type=dr.DeviceEntryType.SERVICE,
         )
         # Only advertise home control when local intents are really tried.
-        if entry.options.get(CONF_LOCAL_CONTROL, DEFAULT_LOCAL_CONTROL):
+        if subentry.data.get(CONF_LOCAL_CONTROL, DEFAULT_LOCAL_CONTROL):
             self._attr_supported_features = (
                 conversation.ConversationEntityFeature.CONTROL
             )
@@ -119,7 +129,7 @@ class OneMinAIConversationEntity(
            et sa réponse est renvoyée.
         2. Sinon, la phrase est envoyée à 1min.ai comme conversation libre.
         """
-        if self._entry.options.get(CONF_LOCAL_CONTROL, DEFAULT_LOCAL_CONTROL) and (
+        if self._subentry.data.get(CONF_LOCAL_CONTROL, DEFAULT_LOCAL_CONTROL) and (
             local_result := await self._async_try_local_intents(user_input)
         ):
             return local_result
@@ -170,7 +180,7 @@ class OneMinAIConversationEntity(
         chat_log: conversation.ChatLog,
     ) -> conversation.ConversationResult:
         """Send the sentence to 1min.ai."""
-        options = self._entry.options
+        options = self._subentry.data
         model = options.get(CONF_MODEL, DEFAULT_MODEL)
         system_prompt = options.get(CONF_SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT)
         conversation_id = chat_log.conversation_id

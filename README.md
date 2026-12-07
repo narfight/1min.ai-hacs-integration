@@ -63,32 +63,29 @@ Or manually:
 4. Enter your **1min.ai API key**
 5. Click Submit
 
-You can customize options afterward by clicking **Options** on the integration card.
+The integration is created with one **agent per specialisation** (subentries). On the integration card, **Add agent** lets you create more (several models, prompts or image settings side by side), and each agent has its own **Reconfigure** button. **Options** on the card only holds the API request timeout.
 
-## Configuration Options
+## Agents and their options
 
-| Option | Description | Default |
-|--------|-------------|---------|
-| **AI Model** | Which model to use | `gpt-4o-mini` |
-| **System Prompt** | Instructions sent with the first message of a conversation | English, "answer in the user's language" |
-| **Local Control First** | Try Assist's local intents before calling 1min.ai | `true` |
-| **Web Search** | Enable web search in responses | `false` |
-| **Number of Search Sites** | Web search results to fetch | `3` |
-| **Max Search Words** | Word limit for extracted content | `1000` |
-| **Request Timeout** | Timeout of each API request (seconds) | `60` |
-| **Image model** | Model used by `ai_task.generate_image` | `gpt-image-1-mini` |
-| **Image size** | Size sent for `gpt-image-*` models (`1024x1024`, `1536x1024`, `1024x1536`) | `1024x1024` |
-| **Image quality** | Quality sent for `gpt-image-*` models (`low`, `medium`, `high`) | `medium` |
-| **History Limit** | Messages of history 1min.ai takes into account | `10` |
+| Agent | Entity | Options |
+|-------|--------|---------|
+| **Conversation** (Assist) | `conversation.*` | model, system prompt, local control first, web search (+ number of sites, max words), history limit |
+| **AI Task: data** | `ai_task.*` | model (`ai_task.generate_data`, attachments) |
+| **AI Task: image** | `ai_task.*` | image model, size, quality (`ai_task.generate_image`) |
+| **AI Task: decisions** | `ai_task.*` | model (`ai_task.evaluate`, attachments; needs Home Assistant 2026.11+) |
+
+A decision agent has no image option, an image agent has no chat model: each only shows what it uses. Defaults: model `gpt-4o-mini`, image model `gpt-image-1-mini`, size `1024x1024`, quality `medium`, system prompt "answer in the user's language", local control `true`, web search `false` (3 sites, 1000 words), history 10.
+
+Global option (integration **Options**): request timeout, `60` s by default (10 to 120).
 
 ## Supported Models
 
-The **AI model** dropdown in the options is filled from your 1min.ai account (`GET /openai/v1/models`). If that call fails, this indicative list is used instead (model IDs quoted in the [1min.ai docs](https://docs.1min.ai/docs/api/openai-compatible); any ID can be typed in the options):
+The **AI model** dropdown of an agent is filled from your 1min.ai account (`GET /openai/v1/models`). If that call fails, this indicative list is used instead (model IDs quoted in the [1min.ai docs](https://docs.1min.ai/docs/api/openai-compatible); any ID can be typed in the agent settings):
 
 - **OpenAI**: `gpt-4o-mini`, `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini`, `gpt-5`, `gpt-5-mini`
 - **Other**: `deepseek-flash`, `qwen-plus`, `mistral-large-latest`
 
-Image generation (AI Task): the **Image model** dropdown is filled from 1min.ai (`GET /models?feature=IMAGE_GENERATOR`, the call made by the web app; it is not in the public API docs, so if your API key is refused the built-in list is used instead). The built-in list is the one returned by the web app (44 active models: GPT Image 2 / 2.5, Muse, Gemini, Grok Imagine, Qwen, Flux 2 and 1.x, Ideogram, Stable Diffusion, Magic Art, Leonardo, Recraft, Dzine). The public doc pages are out of date: `gpt-image-1-mini` for instance answers `UNSUPPORTED_MODEL`. Any ID can be typed. Only `gpt-image-*` models get `size`/`quality` from the options; other models receive the prompt only and may need extra parameters.
+Image generation (AI Task): the **Image model** dropdown of an image agent is filled from 1min.ai (`GET /models?feature=IMAGE_GENERATOR`, the call made by the web app; it is not in the public API docs, so if your API key is refused the built-in list is used instead). The built-in list is the one returned by the web app (44 active models: GPT Image 2 / 2.5, Muse, Gemini, Grok Imagine, Qwen, Flux 2 and 1.x, Ideogram, Stable Diffusion, Magic Art, Leonardo, Recraft, Dzine). The public doc pages are out of date: `gpt-image-1-mini` for instance answers `UNSUPPORTED_MODEL`. Any ID can be typed. Only `gpt-image-*` models get `size`/`quality` from the options; other models receive the prompt only and may need extra parameters.
 
 # Use it
 
@@ -132,7 +129,7 @@ Retrieve the response in a subsequent action:
 
 ## Via AI Task (`ai_task.generate_data`)
 
-The integration adds an **AI Task** entity (`ai_task.1min_ai`) that supports [`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/) (free text or structured data, used by automations, scripts, template entities and the **Suggest** button), `ai_task.generate_image` and `ai_task.evaluate`. Select it in **Settings > System > AI** to make it the preferred entity for data generation, and under **Decisions** (Home Assistant 2026.11+) for `ai_task.evaluate`.
+The integration adds three **AI Task** entities, one per agent: *data* ([`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/), free text or structured data, used by automations, scripts, template entities and the **Suggest** button), *image* (`ai_task.generate_image`) and *decisions* (`ai_task.evaluate`). In **Settings > System > AI**, pick the data agent for data generation, the image agent for image generation and the decisions agent under **Decisions** (Home Assistant 2026.11+). In an action, `entity_id` selects which agent runs, so several agents can coexist.
 
 ```yaml
 action: ai_task.generate_data
@@ -143,7 +140,7 @@ response_variable: result
 # -> {{ result.data }}
 ```
 
-With `structure`, the JSON schema is added to the prompt and the answer is parsed (1min.ai has no native structured output), so a weak model may occasionally return invalid JSON. The task uses the model set in **Options**, one stateless request each, without web search.
+With `structure`, the JSON schema is added to the prompt and the answer is parsed (1min.ai has no native structured output), so a weak model may occasionally return invalid JSON. The task uses the model of the data agent, one stateless request each, without web search.
 
 ### Image generation
 
@@ -156,7 +153,7 @@ response_variable: generated_image
 # -> {{ generated_image.url }}
 ```
 
-The request runs as an asynchronous job on 1min.ai (`async: true`) and is polled until done (3 minutes max), then the image is downloaded from its signed URL. For `gpt-image-*` models the prompt is sent with `n`, `size` and `quality` (set in the options; the API rejects the request without `size` and `quality`). For any other image model only the prompt is sent, so it may need parameters this integration does not send. One image is generated per call and costs 1min.ai credits.
+The request runs as an asynchronous job on 1min.ai (`async: true`) and is polled until done (3 minutes max), then the image is downloaded from its signed URL. For `gpt-image-*` models the prompt is sent with `n`, `size` and `quality` (set in the image agent; the API rejects the request without `size` and `quality`). For any other image model only the prompt is sent, so it may need parameters this integration does not send. One image is generated per call and costs 1min.ai credits.
 
 ### Evaluate (Decisions)
 
@@ -187,7 +184,7 @@ response_variable: evaluation
 
 ### Attachments (camera snapshots, PDFs)
 
-`ai_task.generate_data` and `ai_task.evaluate` accept `attachments`. Each file is uploaded to 1min.ai through the Asset API, then sent with the prompt (images as `attachments.images`, other files as `attachments.files`). Use a **vision-capable model** in the options for images (the default `gpt-4o-mini` is). Files over 20 MB are refused. 1min.ai documents no way to delete an uploaded asset, so they stay in your 1min.ai storage.
+`ai_task.generate_data` and `ai_task.evaluate` accept `attachments`. Each file is uploaded to 1min.ai through the Asset API, then sent with the prompt (images as `attachments.images`, other files as `attachments.files`). Use a **vision-capable model** in the agent for images (the default `gpt-4o-mini` is). Files over 20 MB are refused. 1min.ai documents no way to delete an uploaded asset, so they stay in your 1min.ai storage.
 
 ```yaml
 action: ai_task.evaluate
@@ -204,7 +201,7 @@ response_variable: delivery
 # -> {{ delivery.answers.delivery_driver.noul >= 0.9 }}
 ```
 
-**Not supported:** attachments with `ai_task.generate_image` (the action fails with an explicit error).
+**Not supported:** attachments with `ai_task.generate_image` (the image agent does not accept them).
 
 # Advanced
 
@@ -230,18 +227,18 @@ The integration fires no public events (future enhancement).
 
 ## Single instance
 
-Only one 1min.ai entry can be configured. Change the model, prompt or timeout from **Options**. An invalid API key triggers Home Assistant's re-authentication flow.
+Only one 1min.ai entry (one API key) can be configured. Change the model or prompt of an agent with its **Reconfigure** button, and the timeout from **Options**. An invalid API key triggers Home Assistant's re-authentication flow.
 
 ## Local-first and the Assist pipeline
 
-The agent tries Assist's local intents itself (option *Local Control First*). Home Assistant's pipeline also has a native **Prefer handling commands locally** setting; either one works, you don't need both.
+The agent tries Assist's local intents itself (*Local Control First* option of the conversation agent). Home Assistant's pipeline also has a native **Prefer handling commands locally** setting; either one works, you don't need both.
 
 # Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
 | **"Invalid API Key"** | Verify the key on [1min.ai dashboard](https://1min.ai), check internet connectivity |
-| **"Timeout"** | Increase `Request Timeout` in options (max 120s), check 1min.ai status |
+| **"Timeout"** | Increase `Request Timeout` in the integration options (max 120s), check 1min.ai status |
 | **No local intent match** | Normal behavior — falls back to 1min.ai API for non-home-automation queries |
 | **No conversation history** | History is kept by 1min.ai per Assist conversation (1h of inactivity max); check the debug logs for `Created new conversation` |
 | **Model not available** | Check your 1min.ai account plan; some models require paid subscriptions |

@@ -31,18 +31,98 @@
       "init": {
         "title": "Options 1min.ai",
         "data": {
-          "model": "Modèle IA",
-          "system_prompt": "Prompt système",
-          "local_control": "Traiter les commandes domotiques localement d'abord",
-          "web_search": "Activer la recherche web",
-          "num_of_site": "Nombre de sites pour la recherche",
-          "max_word": "Mots max issus de la recherche web",
-          "history_limit": "Limite de messages d'historique",
-          "request_timeout": "Timeout pour les requêtes API (secondes)",
-          "image_model": "Modèle de génération d'image (AI Task)",
-          "image_size": "Taille de l'image (AI Task)",
-          "image_quality": "Qualité de l'image (AI Task)"
+          "request_timeout": "Délai d'attente des requêtes API (secondes)"
         }
+      }
+    }
+  },
+  "config_subentries": {
+    "conversation": {
+      "entry_type": "Agent de conversation",
+      "initiate_flow": {
+        "user": "Ajouter un agent de conversation",
+        "reconfigure": "Reconfigurer l'agent de conversation"
+      },
+      "step": {
+        "init": {
+          "title": "Agent de conversation",
+          "data": {
+            "name": "Nom",
+            "model": "Modèle IA",
+            "system_prompt": "Prompt système",
+            "local_control": "Traiter d'abord localement les commandes domotiques",
+            "web_search": "Activer la recherche web",
+            "num_of_site": "Nombre de sites pour la recherche web",
+            "max_word": "Nombre max de mots issus de la recherche web",
+            "history_limit": "Limite de messages d'historique"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "L'intégration 1min.ai doit être chargée pour ajouter ou modifier un agent.",
+        "reconfigure_successful": "Agent mis à jour"
+      }
+    },
+    "ai_task_data": {
+      "entry_type": "AI Task : données",
+      "initiate_flow": {
+        "user": "Ajouter une AI Task (données)",
+        "reconfigure": "Reconfigurer l'AI Task (données)"
+      },
+      "step": {
+        "init": {
+          "title": "AI Task : données",
+          "data": {
+            "name": "Nom",
+            "model": "Modèle IA"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "L'intégration 1min.ai doit être chargée pour ajouter ou modifier un agent.",
+        "reconfigure_successful": "Agent mis à jour"
+      }
+    },
+    "ai_task_image": {
+      "entry_type": "AI Task : image",
+      "initiate_flow": {
+        "user": "Ajouter une AI Task (image)",
+        "reconfigure": "Reconfigurer l'AI Task (image)"
+      },
+      "step": {
+        "init": {
+          "title": "AI Task : image",
+          "data": {
+            "name": "Nom",
+            "image_model": "Modèle de génération d'image",
+            "image_size": "Taille de l'image",
+            "image_quality": "Qualité de l'image"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "L'intégration 1min.ai doit être chargée pour ajouter ou modifier un agent.",
+        "reconfigure_successful": "Agent mis à jour"
+      }
+    },
+    "ai_task_evaluate": {
+      "entry_type": "AI Task : décisions",
+      "initiate_flow": {
+        "user": "Ajouter une AI Task (décisions)",
+        "reconfigure": "Reconfigurer l'AI Task (décisions)"
+      },
+      "step": {
+        "init": {
+          "title": "AI Task : décisions",
+          "data": {
+            "name": "Nom",
+            "model": "Modèle IA"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "L'intégration 1min.ai doit être chargée pour ajouter ou modifier un agent.",
+        "reconfigure_successful": "Agent mis à jour"
       }
     }
   },
@@ -74,13 +154,6 @@
       }
     }
   },
-  "entity": {
-    "ai_task": {
-      "ai_task_data": {
-        "name": "Tâche IA"
-      }
-    }
-  },
   "exceptions": {
     "api_error": {
       "message": "Erreur 1min.ai : {error}"
@@ -90,9 +163,6 @@
     },
     "evaluate_invalid_answer": {
       "message": "1min.ai a renvoyé une réponse d'évaluation invalide : {error}"
-    },
-    "image_attachments_not_supported": {
-      "message": "Les pièces jointes ne sont pas supportées par ai_task.generate_image avec 1min.ai"
     }
   }
 }

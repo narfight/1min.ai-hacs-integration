@@ -2,12 +2,13 @@
 
 ```
 custom_components/oneminai/
-├── __init__.py       # runtime_data (client), oneminai.ask service (registered in async_setup)
+├── __init__.py       # runtime_data (client), oneminai.ask service, v1 -> v2 migration
 ├── api.py            # async client for 1min.ai (chat-with-ai, conversations, assets upload)
-├── conversation.py   # Assist conversation entity, local-first, remote history cache
-├── ai_task.py        # AI Task entity (generate_data, generate_image, evaluate)
+├── conversation.py   # Assist conversation entity (one per conversation subentry)
+├── ai_task.py        # 3 AI Task entities: data (generate_data), image, decisions (evaluate)
 ├── evaluate.py       # evaluate prompt + answer parsing (no HA import, unit-testable)
-├── config_flow.py    # setup, reauth, options
+├── config_flow.py    # setup, reauth, global options, one subentry flow per agent type
+├── migration.py      # v1 options -> v2 subentries mapping (no HA import, unit-testable)
 ├── const.py          # constants and defaults
 ├── services.yaml     # service fields (texts live in translations)
 ├── strings.json      # English source strings

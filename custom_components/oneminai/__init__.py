@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import logging
+from types import MappingProxyType
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import Platform
 from homeassistant.core import (
     HomeAssistant,
@@ -13,6 +14,8 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -34,7 +37,10 @@ from .const import (
     DEFAULT_REQUEST_TIMEOUT,
     DOMAIN,
     SERVICE_ASK,
+    SUBENTRY_AI_TASK_DATA,
+    SUBENTRY_CONVERSATION,
 )
+from .migration import global_options, legacy_subentries
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,7 +71,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if not entries:
             raise ServiceValidationError("1min.ai is not set up or not loaded")
         entry = entries[0]
-        options = entry.options
+        # Defaults of the service: the first conversation agent of the entry.
+        options = next(
+            (
+                sub.data
+                for sub in entry.subentries.values()
+                if sub.subentry_type == SUBENTRY_CONVERSATION
+            ),
+            {},
+        )
 
         try:
             answer = await entry.runtime_data.chat(
@@ -124,3 +138,84 @@ async def _async_update_listener(
 ) -> None:
     """Reload entry when options change."""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: OneMinAIConfigEntry) -> bool:
+    """Migrate a config entry.
+
+    v1 -> v2: the single set of options becomes one subentry per
+    specialisation (conversation, AI Task data / image / decisions), each with
+    its own options. Only the request timeout stays on the entry.
+    """
+    if entry.version > 2:
+        return False  # created by a newer version: downgrade is not supported
+
+    if entry.version == 1:
+        _LOGGER.debug("Migrating 1min.ai config entry from version 1 to 2")
+        created: dict[str, ConfigSubentry] = {}
+        for subentry_type, title, data in legacy_subentries(entry.options, entry.title):
+            subentry = ConfigSubentry(
+                data=MappingProxyType(data),
+                subentry_type=subentry_type,
+                title=title,
+                unique_id=None,
+            )
+            hass.config_entries.async_add_subentry(entry, subentry)
+            created[subentry_type] = subentry
+
+        try:
+            _migrate_registries(hass, entry, created)
+        except Exception:  # noqa: BLE001
+            # Never block the migration: worst case, new entity ids are created.
+            _LOGGER.exception("Could not move the existing entities to subentries")
+
+        hass.config_entries.async_update_entry(
+            entry, options=global_options(entry.options), version=2, minor_version=1
+        )
+    return True
+
+
+def _migrate_registries(
+    hass: HomeAssistant,
+    entry: OneMinAIConfigEntry,
+    created: dict[str, ConfigSubentry],
+) -> None:
+    """Re-attach the v1 entities (and their entity ids) to the new subentries."""
+    entity_registry = er.async_get(hass)
+    device_registry = dr.async_get(hass)
+    conversation_sub = created[SUBENTRY_CONVERSATION]
+    data_sub = created[SUBENTRY_AI_TASK_DATA]
+
+    # The conversation entity keeps the existing device.
+    if entity_id := entity_registry.async_get_entity_id(
+        "conversation", DOMAIN, entry.entry_id
+    ):
+        entity_registry.async_update_entity(
+            entity_id,
+            config_entry_id=entry.entry_id,
+            config_subentry_id=conversation_sub.subentry_id,
+            new_unique_id=conversation_sub.subentry_id,
+        )
+    if device := device_registry.async_get_device(
+        identifiers={(DOMAIN, entry.entry_id)}
+    ):
+        device_registry.async_update_device(
+            device.id,
+            new_identifiers={(DOMAIN, conversation_sub.subentry_id)},
+            new_config_entry_id=entry.entry_id,
+            new_config_subentry_id=conversation_sub.subentry_id,
+        )
+
+    # The v1 AI Task entity becomes the "Data" one (its entity id and the
+    # preferred-entity setting keep working); it is re-linked to the new
+    # device of that subentry when the platform adds it.
+    if entity_id := entity_registry.async_get_entity_id(
+        "ai_task", DOMAIN, f"{entry.entry_id}_ai_task"
+    ):
+        entity_registry.async_update_entity(
+            entity_id,
+            config_entry_id=entry.entry_id,
+            config_subentry_id=data_sub.subentry_id,
+            new_unique_id=data_sub.subentry_id,
+            device_id=None,
+        )

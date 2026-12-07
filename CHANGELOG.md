@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.0.0]
+
+### Changed (config structure: automatic migration)
+- **One agent per specialisation**, as config subentries: *Conversation*, *AI Task: data*, *AI Task: image*, *AI Task: decisions* (`ai_task.evaluate`). Each has only the options it uses (a decision agent no longer shows image settings) and you can add several of each (e.g. two decision agents with different models) from **Add agent** on the integration card, then **Reconfigure** each one.
+- The single `ai_task` entity is split into three entities with their own features: data = `generate_data` + attachments, image = `generate_image`, decisions = `evaluate` + attachments.
+- The integration **Options** now only holds the API request timeout.
+- Entity names and unique ids are per subentry. The `ai_task.generate_image` explicit attachment error is gone: the image agent simply does not accept attachments.
+- The `oneminai.ask` service takes its defaults (model, web search sizes) from the first conversation agent.
+
+### Migration (v1 -> v2, automatic)
+- The v1 options are copied into four subentries: conversation (all chat options), data and decisions (the v1 model), image (the v1 image settings). The request timeout stays on the entry.
+- The existing conversation entity keeps its entity id, and the existing `ai_task` entity becomes the *data* agent (same entity id, so automations and the AI settings keep working). The decisions and image agents are new entities.
+- Downgrading to 1.x after the migration is not supported.
+- On Home Assistant older than 2026.11, the decisions agent is created but its entity is not added (a warning is logged).
+
 ## [1.6.0]
 
 ### Added

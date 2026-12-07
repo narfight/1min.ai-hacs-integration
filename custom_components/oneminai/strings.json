@@ -31,18 +31,98 @@
       "init": {
         "title": "1min.ai options",
         "data": {
-          "model": "AI model",
-          "system_prompt": "System prompt",
-          "local_control": "Handle home control commands locally first",
-          "web_search": "Enable web search",
-          "num_of_site": "Number of sites for web search",
-          "max_word": "Max words from web search",
-          "history_limit": "History message limit",
-          "request_timeout": "API request timeout (seconds)",
-          "image_model": "Image generation model (AI Task)",
-          "image_size": "Image size (AI Task)",
-          "image_quality": "Image quality (AI Task)"
+          "request_timeout": "API request timeout (seconds)"
         }
+      }
+    }
+  },
+  "config_subentries": {
+    "conversation": {
+      "entry_type": "Conversation agent",
+      "initiate_flow": {
+        "user": "Add conversation agent",
+        "reconfigure": "Reconfigure conversation agent"
+      },
+      "step": {
+        "init": {
+          "title": "Conversation agent",
+          "data": {
+            "name": "Name",
+            "model": "AI model",
+            "system_prompt": "System prompt",
+            "local_control": "Handle home control commands locally first",
+            "web_search": "Enable web search",
+            "num_of_site": "Number of sites for web search",
+            "max_word": "Max words from web search",
+            "history_limit": "History message limit"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "The 1min.ai integration must be loaded to add or change an agent.",
+        "reconfigure_successful": "Agent updated"
+      }
+    },
+    "ai_task_data": {
+      "entry_type": "AI Task: data",
+      "initiate_flow": {
+        "user": "Add AI Task (data)",
+        "reconfigure": "Reconfigure AI Task (data)"
+      },
+      "step": {
+        "init": {
+          "title": "AI Task: data",
+          "data": {
+            "name": "Name",
+            "model": "AI model"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "The 1min.ai integration must be loaded to add or change an agent.",
+        "reconfigure_successful": "Agent updated"
+      }
+    },
+    "ai_task_image": {
+      "entry_type": "AI Task: image",
+      "initiate_flow": {
+        "user": "Add AI Task (image)",
+        "reconfigure": "Reconfigure AI Task (image)"
+      },
+      "step": {
+        "init": {
+          "title": "AI Task: image",
+          "data": {
+            "name": "Name",
+            "image_model": "Image generation model",
+            "image_size": "Image size",
+            "image_quality": "Image quality"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "The 1min.ai integration must be loaded to add or change an agent.",
+        "reconfigure_successful": "Agent updated"
+      }
+    },
+    "ai_task_evaluate": {
+      "entry_type": "AI Task: decisions",
+      "initiate_flow": {
+        "user": "Add AI Task (decisions)",
+        "reconfigure": "Reconfigure AI Task (decisions)"
+      },
+      "step": {
+        "init": {
+          "title": "AI Task: decisions",
+          "data": {
+            "name": "Name",
+            "model": "AI model"
+          }
+        }
+      },
+      "abort": {
+        "entry_not_loaded": "The 1min.ai integration must be loaded to add or change an agent.",
+        "reconfigure_successful": "Agent updated"
       }
     }
   },
@@ -74,13 +154,6 @@
       }
     }
   },
-  "entity": {
-    "ai_task": {
-      "ai_task_data": {
-        "name": "AI Task"
-      }
-    }
-  },
   "exceptions": {
     "api_error": {
       "message": "1min.ai error: {error}"
@@ -90,9 +163,6 @@
     },
     "evaluate_invalid_answer": {
       "message": "1min.ai returned an invalid evaluation answer: {error}"
-    },
-    "image_attachments_not_supported": {
-      "message": "Attachments are not supported by ai_task.generate_image on 1min.ai"
     }
   }
 }
