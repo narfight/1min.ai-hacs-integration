@@ -21,7 +21,9 @@ from .const import (
     IMAGE_MAX_BYTES,
     IMAGE_MAX_WAIT,
     IMAGE_POLL_INTERVAL,
+    IMAGE_MODELS_ENDPOINT,
     IMAGE_TYPE,
+    MODELS_ENDPOINT,
     RESULTS_ENDPOINT,
 )
 
@@ -48,11 +50,15 @@ class GeneratedImage:
 def _error_text(body: str) -> str:
     """Return the API error message when the body has the documented shape."""
     try:
-        error = json.loads(body).get("error")
+        parsed = json.loads(body)
+        error = parsed.get("error")
     except (ValueError, AttributeError):
         return body[:300]
     if isinstance(error, dict) and error.get("message"):
         return f"{error.get('code', 'error')}: {error['message']}"[:300]
+    # Feature endpoints answer {"errorCode": ..., "message": ..., "details": ...}
+    if parsed.get("errorCode") and parsed.get("message"):
+        return f"{parsed['errorCode']}: {parsed['message']}"[:300]
     return body[:300]
 
 
@@ -77,14 +83,18 @@ class OneMinAIClient:
         }
 
     async def _request(
-        self, method: str, url: str, payload: dict[str, Any] | None = None
+        self,
+        method: str,
+        url: str,
+        payload: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Send a JSON request; the timeout covers headers AND body."""
         try:
             async with (
                 asyncio.timeout(self._timeout),
                 self._session.request(
-                    method, url, json=payload, headers=self._headers
+                    method, url, json=payload, headers=headers or self._headers
                 ) as resp,
             ):
                 if resp.status in (401, 403):
@@ -106,6 +116,53 @@ class OneMinAIClient:
 
     async def _post(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", url, payload)
+
+    async def list_models(self) -> list[str]:
+        """Return the chat model IDs offered by 1min.ai (OpenAI-compatible list).
+
+        This catalog only covers chat models; there is no documented endpoint
+        listing image models.
+        """
+        data = await self._request(
+            "GET",
+            MODELS_ENDPOINT,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._api_key}",
+            },
+        )
+        items = data.get("data")
+        if not isinstance(items, list):
+            raise OneMinAIError("Unexpected models list from 1min.ai")
+        return sorted(
+            {
+                item["id"]
+                for item in items
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            }
+        )
+
+    async def list_image_models(self) -> dict[str, str]:
+        """Return {modelId: name} of the ACTIVE IMAGE_GENERATOR models.
+
+        Uses the endpoint of the 1min.ai web app. It is not part of the public API
+        docs, so callers must be ready for it to be refused.
+        """
+        data = await self._request("GET", IMAGE_MODELS_ENDPOINT)
+        items = data.get("models")
+        if not isinstance(items, list):
+            raise OneMinAIError("Unexpected image models list from 1min.ai")
+        models = {
+            item["modelId"]: str(item.get("name") or item["modelId"])
+            for item in items
+            if isinstance(item, dict)
+            and isinstance(item.get("modelId"), str)
+            and item.get("status") == "ACTIVE"
+            and "IMAGE_GENERATOR" in (item.get("features") or [])
+        }
+        if not models:
+            raise OneMinAIError("Empty image models list from 1min.ai")
+        return models
 
     async def validate(self, model: str) -> None:
         """Validate the API key with a tiny non-streaming request."""

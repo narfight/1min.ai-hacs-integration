@@ -1,11 +1,37 @@
 # Changelog
 
+## [1.5.0]
+
+### Added
+- The **Image model** dropdown is filled live from 1min.ai (`GET /models?feature=IMAGE_GENERATOR`, the call made by the web app), keeping only ACTIVE models. That endpoint is not in the public docs and was only observed with a web session token: if the API key is refused, the built-in list is used (turn on debug logs for `custom_components.oneminai` to see why).
+
+### Changed
+- Built-in image model list replaced by the exact one returned by the web app (44 active models: Qwen, Flux 2, Ideogram, Stable Diffusion 3.5, Magic Art, Leonardo, GPT Image 2 / 2.5, Muse, Gemini, Grok Imagine, Recraft, Dzine…). `gpt-image-1`, `gpt-image-1-mini`, `flux-pro`, `gemini-2.5-flash-image`, `grok-2-image-1212` are gone from that list: the public docs are out of date.
+- Default image model is now `gpt-image-2` (the previous default, `gpt-image-1-mini`, is rejected with `UNSUPPORTED_MODEL`). Existing installs keep their saved choice: pick a model in the options.
+
+## [1.4.4]
+
+### Added
+- `meta/muse-image` (Muse Image) in the image model list.
+
+## [1.4.3]
+
+### Changed
+- **Image model** list updated from the 1min.ai "Image Generator" doc pages (IDs checked on each page): GPT Image 1 / 1 Mini / 2, Flux Schnell / Dev / Pro / Pro 1.1 / 1.1 Pro Ultra / 2 Pro / 2 Flex, Gemini 2.5 Flash Image / 3 Pro Image Preview / 3.1 Flash Image Preview, Grok-2 Image, Stable Image Core, Leonardo Phoenix. Models are shown with their name; any other ID can still be typed.
+- Only the prompt is sent to non-GPT models: some of them may require extra parameters (the 1min.ai error message will say which).
+
+## [1.4.2]
+
+### Changed
+- Errors from the feature endpoints (`{"errorCode": ..., "message": ...}`) are shown as `CODE: message`. A model rejected with `UNSUPPORTED_MODEL` means it is not enabled for image generation on your 1min.ai account even if the docs list it: pick another one in the options (e.g. `gpt-image-1`).
+
 ## [1.4.1]
 
 ### Fixed
 - `ai_task.generate_image` failed with `HTTP 400 MISSING_REQUIRED_FIELDS` on `gpt-image-1` (and would on `gpt-image-2`): `size` and `quality` are required by the API even though the docs list them as optional for some models. They are now always sent for `gpt-image-*` models.
 
 ### Added
+- The **AI model** dropdown is now filled from the 1min.ai API (`GET /openai/v1/models`) when the options are opened; the built-in list is used if the call fails. Image models cannot be listed (no documented endpoint): the **Image model** list stays static, and any ID can still be typed.
 - New options **Image size** (`1024x1024`, `1536x1024`, `1024x1536`) and **Image quality** (`low`, `medium`, `high`), used by `ai_task.generate_image`. Defaults: `1024x1024`, `medium`.
 
 ## [1.4.0]

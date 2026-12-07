@@ -5,6 +5,11 @@ CHAT_ENDPOINT = f"{API_BASE_URL}/chat-with-ai"
 CONVERSATIONS_ENDPOINT = f"{API_BASE_URL}/conversations"
 FEATURES_ENDPOINT = f"{API_BASE_URL}/features"
 RESULTS_ENDPOINT = f"{API_BASE_URL}/results"
+# Image models, as used by the 1min.ai web app (not in the public API docs: tried with
+# the API key, the built-in list is used if it is refused)
+IMAGE_MODELS_ENDPOINT = "https://api.1min.ai/models?feature=IMAGE_GENERATOR"
+# OpenAI-compatible catalog of chat models (Bearer auth, source of truth for chat IDs)
+MODELS_ENDPOINT = "https://api.1min.ai/openai/v1/models"
 
 CHAT_TYPE = "UNIFY_CHAT_WITH_AI"
 IMAGE_TYPE = "IMAGE_GENERATOR"
@@ -29,7 +34,7 @@ DEFAULT_MAX_WORD = 1000
 DEFAULT_HISTORY_LIMIT = 10
 DEFAULT_LOCAL_CONTROL = True
 DEFAULT_REQUEST_TIMEOUT = 60
-DEFAULT_IMAGE_MODEL = "gpt-image-1-mini"
+DEFAULT_IMAGE_MODEL = "gpt-image-2"
 DEFAULT_IMAGE_SIZE = "1024x1024"
 DEFAULT_IMAGE_QUALITY = "medium"
 
@@ -59,12 +64,58 @@ SUPPORTED_MODELS = [
     "mistral-large-latest",
 ]
 
-# Modèles d'image dont les paramètres par défaut sont documentés
-SUPPORTED_IMAGE_MODELS = [
-    "gpt-image-1-mini",
-    "gpt-image-1",
-    "gpt-image-2",
-]
+# Image models offered by the 1min.ai web app for IMAGE_GENERATOR (ACTIVE ones, exact IDs
+# from its own GET /models?feature=IMAGE_GENERATOR call). Built-in fallback: the options
+# try the live list first (see OneMinAIClient.list_image_models). Some of these IDs differ
+# from the public doc pages (e.g. gpt-image-1-mini and flux-pro are no longer offered).
+# Any ID can still be typed in the options.
+IMAGE_MODEL_LABELS: dict[str, str] = {
+    "gpt-image-2": "GPT Image 2",
+    "gpt-image-2.5-sunburst": "GPT Image 2.5 Sunburst",
+    "gpt-image-2.5-flare": "GPT Image 2.5 Flare",
+    "meta/muse-image": "Muse Image",
+    "gemini-3.1-flash-image-preview": "Gemini 3.1 Flash Image (Nano Banana 2)",
+    "gemini-3-pro-image-preview": "Gemini 3 Pro Image Preview",
+    "grok-imagine-image": "Grok Imagine Image",
+    "qwen-image-3.0-pro": "Qwen Image 3.0 Pro",
+    "qwen-image-3.0": "Qwen Image 3.0",
+    "qwen-image-2.1-pro": "Qwen Image 2.1 Pro",
+    "qwen-image-2.1-turbo": "Qwen Image 2.1 Turbo",
+    "black-forest-labs/flux-2-max": "Flux 2 Max",
+    "black-forest-labs/flux-2-pro": "Flux 2 Pro",
+    "black-forest-labs/flux-2-flex": "Flux 2 Flex",
+    "black-forest-labs/flux-2-dev": "Flux 2 Dev",
+    "black-forest-labs/flux-2-klein-9b": "Flux 2 Klein 9B",
+    "black-forest-labs/flux-2-klein-4b": "Flux 2 Klein 4B",
+    "black-forest-labs/flux-1.1-pro-ultra": "Flux 1.1 Pro Ultra",
+    "black-forest-labs/flux-1.1-pro": "Flux Pro 1.1",
+    "black-forest-labs/flux-krea-dev": "Flux Krea Dev",
+    "black-forest-labs/flux-dev": "Flux Dev",
+    "black-forest-labs/flux-dev-lora": "Flux Dev LoRA",
+    "black-forest-labs/flux-schnell-lora": "Flux Schnell LoRA",
+    "ideogram-4": "Ideogram 4.0",
+    "ideogram-3": "Ideogram 3.0",
+    "stable-image-ultra": "Stable Image Ultra",
+    "stable-image": "Stable Image Core",
+    "sd3.5-large": "Stable Diffusion 3.5 Large",
+    "sd3.5-large-turbo": "Stable Diffusion 3.5 Large Turbo",
+    "sd3.5-medium": "Stable Diffusion 3.5 Medium",
+    "sd3.5-flash": "Stable Diffusion 3.5 Flash",
+    "stable-diffusion-xl-1024-v1-0": "Stable Diffusion XL 1.0",
+    "magic-art_7_0": "Magic Art 7.0",
+    "magic-art_6_1": "Magic Art 6.1",
+    "magic-art": "Magic Art 5.2",
+    "recraft": "Recraft",
+    "dzine": "Dzine AI",
+    "6b645e3a-d64f-4341-a6d8-7a3690fbf042": "Leonardo Phoenix",
+    "e71a1c2f-4f80-4800-934f-2c68979d8cc8": "Leonardo Anime XL",
+    "b24e16ff-06e3-43eb-8d33-4416c2d75876": "Leonardo Lightning XL",
+    "aa77f04e-3eec-4034-9c07-d0f619684628": "Leonardo Kino XL",
+    "5c232a9e-9061-4777-980a-ddc8e65647c6": "Leonardo Vision XL",
+    "2067ae52-33fd-4a82-bb92-c2c55e7d2786": "Leonardo AlbedoBase XL",
+    "1e60896f-3c26-4296-8ecc-53e2afecc132": "Leonardo Diffusion XL",
+}
+SUPPORTED_IMAGE_MODELS = list(IMAGE_MODEL_LABELS)
 
 # GPT image models: 1min.ai rejects the request (HTTP 400 MISSING_REQUIRED_FIELDS)
 # when size and quality are missing, even though the docs list them as optional.

@@ -83,12 +83,12 @@ You can customize options afterward by clicking **Options** on the integration c
 
 ## Supported Models
 
-Indicative list (model IDs quoted in the [1min.ai docs](https://docs.1min.ai/docs/api/openai-compatible); availability depends on your account, any ID can be typed in the options):
+The **AI model** dropdown in the options is filled from your 1min.ai account (`GET /openai/v1/models`). If that call fails, this indicative list is used instead (model IDs quoted in the [1min.ai docs](https://docs.1min.ai/docs/api/openai-compatible); any ID can be typed in the options):
 
 - **OpenAI**: `gpt-4o-mini`, `gpt-4o`, `gpt-4.1`, `gpt-4.1-mini`, `gpt-5`, `gpt-5-mini`
 - **Other**: `deepseek-flash`, `qwen-plus`, `mistral-large-latest`
 
-Image generation (AI Task): `gpt-image-1-mini` (default), `gpt-image-1`, `gpt-image-2`.
+Image generation (AI Task): the **Image model** dropdown is filled from 1min.ai (`GET /models?feature=IMAGE_GENERATOR`, the call made by the web app; it is not in the public API docs, so if your API key is refused the built-in list is used instead). The built-in list is the one returned by the web app (44 active models: GPT Image 2 / 2.5, Muse, Gemini, Grok Imagine, Qwen, Flux 2 and 1.x, Ideogram, Stable Diffusion, Magic Art, Leonardo, Recraft, Dzine). The public doc pages are out of date: `gpt-image-1-mini` for instance answers `UNSUPPORTED_MODEL`. Any ID can be typed. Only `gpt-image-*` models get `size`/`quality` from the options; other models receive the prompt only and may need extra parameters.
 
 # Use it
 

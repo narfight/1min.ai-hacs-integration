@@ -51,6 +51,10 @@ Assist -> OneMinAIConversationEntity._async_handle_message(user_input, chat_log)
 | `OneMinAIError` | error response (agent) / `HomeAssistantError` (service) |
 | local intent exception | warning, fallback to LLM |
 
+## Model list
+
+`OneMinAIClient.list_models`: `GET https://api.1min.ai/openai/v1/models` (`Authorization: Bearer`), IDs sorted. Used by the options flow to fill the chat model dropdown; any error falls back to `SUPPORTED_MODELS`. Image models have no listing endpoint.
+
 ## Service `oneminai.ask`
 
 `prompt` (required), `model`, `web_search`, `images`, `conversation_id` (a 1min.ai conversation UUID). Returns `{"response": "..."}`. Uses the single loaded entry and its options (model, search settings, timeout).

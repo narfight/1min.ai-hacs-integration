@@ -18,6 +18,7 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -52,7 +53,7 @@ from .const import (
     DEFAULT_SYSTEM_PROMPT,
     DEFAULT_WEB_SEARCH,
     DOMAIN,
-    SUPPORTED_IMAGE_MODELS,
+    IMAGE_MODEL_LABELS,
     SUPPORTED_IMAGE_QUALITIES,
     SUPPORTED_IMAGE_SIZES,
     SUPPORTED_MODELS,
@@ -155,6 +156,45 @@ class OneMinAIConfigFlow(ConfigFlow, domain=DOMAIN):
 class OneMinAIOptionsFlow(OptionsFlow):
     """Handle options for 1min.ai."""
 
+    def _client(self) -> OneMinAIClient:
+        return OneMinAIClient(
+            async_get_clientsession(self.hass),
+            self.config_entry.data[CONF_API_KEY],
+        )
+
+    async def _async_image_models(self) -> dict[str, str]:
+        """Image models from 1min.ai, or the built-in list if unavailable."""
+        try:
+            models = await self._client().list_image_models()
+        except OneMinAIError as err:
+            _LOGGER.debug("Could not fetch the 1min.ai image model list: %s", err)
+            models = dict(IMAGE_MODEL_LABELS)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Unexpected error while fetching the image model list")
+            models = dict(IMAGE_MODEL_LABELS)
+        current = self.config_entry.options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL)
+        if current not in models:
+            models = {current: IMAGE_MODEL_LABELS.get(current, current), **models}
+        return models
+
+    async def _async_chat_models(self) -> list[str]:
+        """Chat models from the 1min.ai API, or the built-in list if unavailable."""
+        client = self._client()
+        try:
+            models = await client.list_models()
+        except OneMinAIError as err:
+            _LOGGER.debug("Could not fetch the 1min.ai model list: %s", err)
+            models = []
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Unexpected error while fetching the model list")
+            models = []
+
+        models = models or list(SUPPORTED_MODELS)
+        current = self.config_entry.options.get(CONF_MODEL, DEFAULT_MODEL)
+        if current not in models:
+            models.insert(0, current)
+        return models
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -163,6 +203,8 @@ class OneMinAIOptionsFlow(OptionsFlow):
             return self.async_create_entry(title="", data=user_input)
 
         options = self.config_entry.options
+        chat_models = await self._async_chat_models()
+        image_models = await self._async_image_models()
         schema = vol.Schema(
             {
                 vol.Required(
@@ -170,7 +212,7 @@ class OneMinAIOptionsFlow(OptionsFlow):
                     default=options.get(CONF_MODEL, DEFAULT_MODEL),
                 ): SelectSelector(
                     SelectSelectorConfig(
-                        options=SUPPORTED_MODELS,
+                        options=chat_models,
                         custom_value=True,
                         mode=SelectSelectorMode.DROPDOWN,
                     )
@@ -180,7 +222,10 @@ class OneMinAIOptionsFlow(OptionsFlow):
                     default=options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL),
                 ): SelectSelector(
                     SelectSelectorConfig(
-                        options=SUPPORTED_IMAGE_MODELS,
+                        options=[
+                            SelectOptionDict(value=model, label=label)
+                            for model, label in image_models.items()
+                        ],
                         custom_value=True,
                         mode=SelectSelectorMode.DROPDOWN,
                     )
