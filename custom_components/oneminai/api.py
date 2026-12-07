@@ -10,6 +10,7 @@ from typing import Any
 import aiohttp
 
 from .const import (
+    ASSETS_ENDPOINT,
     CHAT_ENDPOINT,
     CHAT_TYPE,
     CONVERSATIONS_ENDPOINT,
@@ -36,6 +37,14 @@ class OneMinAIError(Exception):
 
 class OneMinAIAuthError(OneMinAIError):
     """Authentication error (invalid API key)."""
+
+
+@dataclass(slots=True)
+class UploadedAsset:
+    """A file uploaded through the Asset API."""
+
+    key: str | None  # storage key, used in attachments.images
+    file_id: str | None  # file record uuid, used in attachments.files
 
 
 @dataclass(slots=True)
@@ -88,13 +97,14 @@ class OneMinAIClient:
         url: str,
         payload: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        form: aiohttp.FormData | None = None,
     ) -> dict[str, Any]:
-        """Send a JSON request; the timeout covers headers AND body."""
+        """Send a JSON (or multipart) request; the timeout covers headers AND body."""
         try:
             async with (
                 asyncio.timeout(self._timeout),
                 self._session.request(
-                    method, url, json=payload, headers=headers or self._headers
+                    method, url, json=payload, data=form, headers=headers or self._headers
                 ) as resp,
             ):
                 if resp.status in (401, 403):
@@ -164,6 +174,24 @@ class OneMinAIClient:
             raise OneMinAIError("Empty image models list from 1min.ai")
         return models
 
+    async def upload_asset(
+        self, data: bytes, filename: str, mime_type: str
+    ) -> UploadedAsset:
+        """Upload a file to the Asset API (multipart, field ``asset``)."""
+        form = aiohttp.FormData()
+        form.add_field("asset", data, filename=filename, content_type=mime_type)
+        # No Content-Type: aiohttp sets multipart/form-data with its boundary.
+        response = await self._request(
+            "POST", ASSETS_ENDPOINT, headers={"API-KEY": self._api_key}, form=form
+        )
+        asset = response.get("asset")
+        content = response.get("fileContent")
+        key = asset.get("key") if isinstance(asset, dict) else None
+        file_id = content.get("uuid") if isinstance(content, dict) else None
+        if not key and not file_id:
+            raise OneMinAIError("Unexpected asset upload response from 1min.ai")
+        return UploadedAsset(key=key, file_id=file_id)
+
     async def validate(self, model: str) -> None:
         """Validate the API key with a tiny non-streaming request."""
         await self.chat(prompt="ping", model=model)
@@ -198,6 +226,7 @@ class OneMinAIClient:
         max_word: int = 1000,
         history_limit: int = 10,
         images: list[str] | None = None,
+        files: list[str] | None = None,
     ) -> str:
         """Send a non-streaming chat request and return the answer text."""
         prompt_object: dict[str, Any] = {"prompt": prompt}
@@ -217,8 +246,13 @@ class OneMinAIClient:
             }
         if settings:
             prompt_object["settings"] = settings
+        attachments: dict[str, list[str]] = {}
         if images:
-            prompt_object["attachments"] = {"images": images}
+            attachments["images"] = images
+        if files:
+            attachments["files"] = files
+        if attachments:
+            prompt_object["attachments"] = attachments
 
         payload = {
             "type": CHAT_TYPE,

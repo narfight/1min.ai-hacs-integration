@@ -132,7 +132,7 @@ Retrieve the response in a subsequent action:
 
 ## Via AI Task (`ai_task.generate_data`)
 
-The integration adds an **AI Task** entity (`ai_task.1min_ai`) that supports [`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/) (free text or structured data, used by automations, scripts, template entities and the **Suggest** button) and `ai_task.generate_image`. Select it in **Settings > System > AI** to make it the preferred entity for data generation.
+The integration adds an **AI Task** entity (`ai_task.1min_ai`) that supports [`ai_task.generate_data`](https://www.home-assistant.io/integrations/ai_task/) (free text or structured data, used by automations, scripts, template entities and the **Suggest** button), `ai_task.generate_image` and `ai_task.evaluate`. Select it in **Settings > System > AI** to make it the preferred entity for data generation, and under **Decisions** (Home Assistant 2026.11+) for `ai_task.evaluate`.
 
 ```yaml
 action: ai_task.generate_data
@@ -158,7 +158,53 @@ response_variable: generated_image
 
 The request runs as an asynchronous job on 1min.ai (`async: true`) and is polled until done (3 minutes max), then the image is downloaded from its signed URL. For `gpt-image-*` models the prompt is sent with `n`, `size` and `quality` (set in the options; the API rejects the request without `size` and `quality`). For any other image model only the prompt is sent, so it may need parameters this integration does not send. One image is generated per call and costs 1min.ai credits.
 
-**Not supported:** `attachments` (the Asset API exists but is not wired), `ai_task.evaluate`.
+### Evaluate (Decisions)
+
+```yaml
+action: ai_task.evaluate
+data:
+  task_name: "Check delivery"
+  state: "Your package was left at the front door."
+  questions:
+    delivered:
+      type: noul
+      instructions: "Has the package arrived?"
+    location:
+      type: choice
+      instructions: "Where was the package left?"
+      criteria:
+        door: "At the front door"
+        other: "Somewhere else"
+    attention:
+      type: score
+      instructions: "How urgently does this need attention?"
+      criteria: ["No action needed", "Action needed soon", "Immediate action needed"]
+response_variable: evaluation
+# -> {{ evaluation.answers.delivered.noul >= 0.9 }}
+```
+
+1min.ai has no log-probabilities: the probabilities are **stated by the model** in a JSON answer (normalised to sum to 1), not token likelihoods, so treat them as a rough confidence and keep thresholds conservative. `state` is sent as data the model must not obey; still, do not let untrusted text alone trigger sensitive actions. If the answer is incomplete or out of range, the action fails with an error rather than returning made-up values.
+
+### Attachments (camera snapshots, PDFs)
+
+`ai_task.generate_data` and `ai_task.evaluate` accept `attachments`. Each file is uploaded to 1min.ai through the Asset API, then sent with the prompt (images as `attachments.images`, other files as `attachments.files`). Use a **vision-capable model** in the options for images (the default `gpt-4o-mini` is). Files over 20 MB are refused. 1min.ai documents no way to delete an uploaded asset, so they stay in your 1min.ai storage.
+
+```yaml
+action: ai_task.evaluate
+data:
+  task_name: "Check for a delivery driver"
+  questions:
+    delivery_driver:
+      type: noul
+      instructions: "Is the person at the front door delivering a package?"
+  attachments:
+    - media_content_id: media-source://camera/camera.front_door
+      media_content_type: image/jpeg
+response_variable: delivery
+# -> {{ delivery.answers.delivery_driver.noul >= 0.9 }}
+```
+
+**Not supported:** attachments with `ai_task.generate_image` (the action fails with an explicit error).
 
 # Advanced
 

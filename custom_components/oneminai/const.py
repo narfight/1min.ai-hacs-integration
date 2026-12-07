@@ -5,6 +5,7 @@ CHAT_ENDPOINT = f"{API_BASE_URL}/chat-with-ai"
 CONVERSATIONS_ENDPOINT = f"{API_BASE_URL}/conversations"
 FEATURES_ENDPOINT = f"{API_BASE_URL}/features"
 RESULTS_ENDPOINT = f"{API_BASE_URL}/results"
+ASSETS_ENDPOINT = f"{API_BASE_URL}/assets"
 # Image models, as used by the 1min.ai web app (not in the public API docs: tried with
 # the API key, the built-in list is used if it is refused)
 IMAGE_MODELS_ENDPOINT = "https://api.1min.ai/models?feature=IMAGE_GENERATOR"
@@ -42,6 +43,8 @@ DEFAULT_IMAGE_QUALITY = "medium"
 IMAGE_MAX_WAIT = 180  # seconds, total
 IMAGE_POLL_INTERVAL = 2  # seconds
 IMAGE_MAX_BYTES = 25 * 1024 * 1024
+# Attachments sent by ai_task (the Asset API accepts up to 50 MB)
+ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful voice assistant integrated into Home Assistant. "
     "Answer concisely and in the language of the user."

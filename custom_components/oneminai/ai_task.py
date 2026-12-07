@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-import re
+from pathlib import Path
 from typing import Any
 
 from homeassistant.components import ai_task, conversation
@@ -17,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import OneMinAIConfigEntry
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
 from .const import (
+    ATTACHMENT_MAX_BYTES,
     CONF_IMAGE_MODEL,
     CONF_IMAGE_QUALITY,
     CONF_IMAGE_SIZE,
@@ -27,10 +28,18 @@ from .const import (
     DEFAULT_MODEL,
     DOMAIN,
 )
+from .evaluate import (
+    EvaluationParseError,
+    build_evaluation_prompt,
+    parse_evaluation,
+    parse_json,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-_FENCE_RE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
+# AITaskEntityFeature.EVALUATE only exists since Home Assistant 2026.11: stay
+# loadable on older versions, where the Decisions option does not exist.
+_EVALUATE_FEATURE = getattr(ai_task.AITaskEntityFeature, "EVALUATE", None)
 
 
 async def async_setup_entry(
@@ -63,26 +72,26 @@ def _structure_to_json_schema(
         return convert(structure, custom_serializer=serializer)
 
 
-def _parse_json(text: str) -> Any:
-    """Parse a JSON answer, tolerating code fences and surrounding prose."""
-    text = text.strip()
-    if match := _FENCE_RE.match(text):
-        text = match.group(1)
+def _read_attachment(path: Path) -> bytes:
+    """Read an attachment from disk (blocking: run it in an executor)."""
     try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start == -1 or end <= start:
-            raise
-        return json.loads(text[start : end + 1])
+        if path.stat().st_size > ATTACHMENT_MAX_BYTES:
+            raise OneMinAIError(
+                f"Attachment {path.name} is larger than "
+                f"{ATTACHMENT_MAX_BYTES // (1024 * 1024)} MB"
+            )
+        return path.read_bytes()
+    except OSError as err:
+        raise OneMinAIError(f"Cannot read attachment {path.name}: {err}") from err
 
 
 class OneMinAITaskEntity(ai_task.AITaskEntity):
     """1min.ai AI Task entity.
 
     1min.ai has no native structured output: the JSON schema is put in the
-    prompt and the answer is parsed. Attachments and evaluation are not
-    supported.
+    prompt and the answer is parsed. Evaluation (Decisions) works the same
+    way: the probabilities are stated by the model, not token likelihoods.
+    Attachments are uploaded through the Asset API (images and files).
     """
 
     _attr_has_entity_name = True
@@ -90,6 +99,8 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
     _attr_supported_features = (
         ai_task.AITaskEntityFeature.GENERATE_DATA
         | ai_task.AITaskEntityFeature.GENERATE_IMAGE
+        | ai_task.AITaskEntityFeature.SUPPORT_ATTACHMENTS
+        | (_EVALUATE_FEATURE or ai_task.AITaskEntityFeature(0))
     )
 
     def __init__(self, entry: OneMinAIConfigEntry) -> None:
@@ -103,6 +114,54 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
             manufacturer="1min.ai",
             entry_type=dr.DeviceEntryType.SERVICE,
         )
+
+    async def _async_chat(
+        self,
+        prompt: str,
+        attachments: list[conversation.Attachment] | None = None,
+    ) -> str:
+        """Send one stateless chat request, mapping API errors to HA errors.
+
+        Attachments are uploaded first: images go to ``attachments.images``
+        (asset key), any other file to ``attachments.files`` (file id).
+        """
+        images: list[str] = []
+        files: list[str] = []
+        try:
+            for attachment in attachments or []:
+                data = await self.hass.async_add_executor_job(
+                    _read_attachment, attachment.path
+                )
+                asset = await self._client.upload_asset(
+                    data, attachment.path.name, attachment.mime_type
+                )
+                if attachment.mime_type.startswith("image/") and asset.key:
+                    images.append(asset.key)
+                elif asset.file_id:
+                    files.append(asset.file_id)
+                else:
+                    raise OneMinAIError(
+                        f"1min.ai did not return a usable id for {attachment.path.name}"
+                    )
+            return await self._client.chat(
+                prompt=prompt,
+                model=self._entry.options.get(CONF_MODEL, DEFAULT_MODEL),
+                images=images or None,
+                files=files or None,
+            )
+        except OneMinAIAuthError as err:
+            self._entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="api_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        except OneMinAIError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="api_error",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
     async def _async_generate_data(
         self,
@@ -129,24 +188,7 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
                 f"{json.dumps(schema, ensure_ascii=False)}"
             )
 
-        try:
-            text = await self._client.chat(
-                prompt="\n\n".join(parts),
-                model=self._entry.options.get(CONF_MODEL, DEFAULT_MODEL),
-            )
-        except OneMinAIAuthError as err:
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="api_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
-        except OneMinAIError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="api_error",
-                translation_placeholders={"error": str(err)},
-            ) from err
+        text = await self._async_chat("\n\n".join(parts), task.attachments)
 
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=self.entity_id, content=text)
@@ -158,7 +200,7 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
             )
 
         try:
-            data = _parse_json(text)
+            data = parse_json(text)
         except json.JSONDecodeError as err:
             _LOGGER.error("Failed to parse JSON from 1min.ai: %s. Response: %s", err, text)
             raise HomeAssistantError(
@@ -175,6 +217,12 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
         chat_log: conversation.ChatLog,
     ) -> ai_task.GenImageTaskResult:
         """Handle a generate image task (async job on 1min.ai, then download)."""
+        if task.attachments:
+            # No reference image is sent to the image models: do not ignore it silently.
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="image_attachments_not_supported",
+            )
         model = self._entry.options.get(CONF_IMAGE_MODEL, DEFAULT_IMAGE_MODEL)
         try:
             image = await self._client.generate_image(
@@ -205,3 +253,40 @@ class OneMinAITaskEntity(ai_task.AITaskEntity):
             mime_type=image.mime_type,
             model=image.model,
         )
+
+    async def _async_evaluate(
+        self, task: ai_task.EvaluationTask
+    ) -> ai_task.EvaluationTaskResult:
+        """Handle an evaluation task (Decisions): one stateless request."""
+        text = await self._async_chat(
+            build_evaluation_prompt(
+                task.name,
+                task.state,
+                task.questions,
+                has_attachments=bool(task.attachments),
+            ),
+            task.attachments,
+        )
+        try:
+            parsed = parse_evaluation(text, task.questions)
+        except EvaluationParseError as err:
+            _LOGGER.error("Invalid evaluation answer from 1min.ai: %s. Response: %s", err, text)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="evaluate_invalid_answer",
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+        answers: dict[str, ai_task.EvaluationAnswer] = {}
+        for qid, answer in parsed.items():
+            if answer["type"] == "noul":
+                answers[qid] = ai_task.NoulAnswer(noul=answer["noul"])
+            elif answer["type"] == "choice":
+                answers[qid] = ai_task.ChoiceAnswer(
+                    choice=answer["choice"], probabilities=answer["probabilities"]
+                )
+            else:
+                answers[qid] = ai_task.ScoreAnswer(
+                    score=answer["score"], probabilities=answer["probabilities"]
+                )
+        return ai_task.EvaluationTaskResult(answers=answers)

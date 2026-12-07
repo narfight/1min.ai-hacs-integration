@@ -87,6 +87,12 @@
     },
     "json_parse_error": {
       "message": "1min.ai did not return valid JSON for the requested structure"
+    },
+    "evaluate_invalid_answer": {
+      "message": "1min.ai returned an invalid evaluation answer: {error}"
+    },
+    "image_attachments_not_supported": {
+      "message": "Attachments are not supported by ai_task.generate_image on 1min.ai"
     }
   }
 }

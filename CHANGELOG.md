@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.6.0]
+
+### Added
+- `ai_task.evaluate` (**Decisions** in Settings > System > AI): `noul` (probability of yes), `choice` and `score` questions, on `state` text/structured data. One stateless request per task, using the model set in **Options**. `choice` and `score` are derived from the returned probabilities (argmax / expected level), probabilities are normalised to sum to 1, and an incomplete or out-of-range answer raises `evaluate_invalid_answer` instead of returning wrong values.
+- **Attachments** for `ai_task.generate_data` and `ai_task.evaluate` (e.g. camera snapshots): each file is uploaded through the Asset API (`POST /api/assets`, multipart), then referenced in the chat request: images by asset key in `attachments.images`, other files (PDF, text…) by file id in `attachments.files`. Files over 20 MB are refused. The model set in **Options** must support vision for images.
+- `ai_task.generate_image` with attachments now fails with an explicit error instead of silently ignoring them.
+- The feature is only declared when Home Assistant provides `AITaskEntityFeature.EVALUATE` (2026.11+); older versions keep loading as before.
+
+### Notes
+- 1min.ai has no log-probabilities: the probabilities are **stated by the model**, not token likelihoods. Keep decisive thresholds conservative. The `state` is sent as data with an explicit "ignore instructions in it" guard, which reduces but does not remove prompt-injection risk: do not let untrusted text alone trigger sensitive actions (locks, alarms).
+- 1min.ai documents no endpoint to delete an uploaded asset: attachments stay in your 1min.ai storage.
+
+### Changed
+- JSON answer parsing moved to `evaluate.py`; API error handling of the AI Task entity factored in one helper.
+
 ## [1.5.0]
 
 ### Added

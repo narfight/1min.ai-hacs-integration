@@ -3,9 +3,10 @@
 ```
 custom_components/oneminai/
 ├── __init__.py       # runtime_data (client), oneminai.ask service (registered in async_setup)
-├── api.py            # async client for 1min.ai (chat-with-ai, conversations)
+├── api.py            # async client for 1min.ai (chat-with-ai, conversations, assets upload)
 ├── conversation.py   # Assist conversation entity, local-first, remote history cache
-├── ai_task.py        # AI Task entity (generate_data, generate_image)
+├── ai_task.py        # AI Task entity (generate_data, generate_image, evaluate)
+├── evaluate.py       # evaluate prompt + answer parsing (no HA import, unit-testable)
 ├── config_flow.py    # setup, reauth, options
 ├── const.py          # constants and defaults
 ├── services.yaml     # service fields (texts live in translations)
