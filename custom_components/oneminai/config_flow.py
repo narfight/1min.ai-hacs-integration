@@ -34,6 +34,7 @@ from homeassistant.helpers.selector import (
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
 from .const import (
     CONF_API_KEY,
+    CONF_CACHE_TTL,
     CONF_HISTORY_LIMIT,
     CONF_IMAGE_MODEL,
     CONF_IMAGE_QUALITY,
@@ -45,6 +46,7 @@ from .const import (
     CONF_REQUEST_TIMEOUT,
     CONF_SYSTEM_PROMPT,
     CONF_WEB_SEARCH,
+    DEFAULT_CACHE_TTL,
     DEFAULT_HISTORY_LIMIT,
     DEFAULT_IMAGE_MODEL,
     DEFAULT_IMAGE_QUALITY,
@@ -310,13 +312,34 @@ class OneMinAIModelSubentryFlow(OneMinAISubentryFlow):
         return self._model_field(models, options)
 
 
-class OneMinAIDataSubentryFlow(OneMinAIModelSubentryFlow):
+class OneMinAITaskSubentryFlow(OneMinAIModelSubentryFlow):
+    """Stateless text AI Tasks: a model plus the optional response cache."""
+
+    async def _async_fields(self, options: Mapping[str, Any]) -> dict[Any, Any]:
+        fields = await super()._async_fields(options)
+        fields[
+            vol.Required(
+                CONF_CACHE_TTL, default=options.get(CONF_CACHE_TTL, DEFAULT_CACHE_TTL)
+            )
+        ] = NumberSelector(
+            NumberSelectorConfig(
+                min=0,
+                max=86400,
+                step=1,
+                mode=NumberSelectorMode.BOX,
+                unit_of_measurement="s",
+            )
+        )
+        return fields
+
+
+class OneMinAIDataSubentryFlow(OneMinAITaskSubentryFlow):
     """AI Task: generate_data."""
 
     subentry_type = SUBENTRY_AI_TASK_DATA
 
 
-class OneMinAIEvaluateSubentryFlow(OneMinAIModelSubentryFlow):
+class OneMinAIEvaluateSubentryFlow(OneMinAITaskSubentryFlow):
     """AI Task: evaluate (Decisions)."""
 
     subentry_type = SUBENTRY_AI_TASK_EVALUATE

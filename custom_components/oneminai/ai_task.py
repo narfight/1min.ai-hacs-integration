@@ -6,8 +6,11 @@ separate subentries, each with its own model and options.
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -21,17 +24,21 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import OneMinAIConfigEntry
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
+from .cache import TTLCache
 from .const import (
     ATTACHMENT_MAX_BYTES,
+    CONF_CACHE_TTL,
     CONF_IMAGE_MODEL,
     CONF_IMAGE_QUALITY,
     CONF_IMAGE_SIZE,
     CONF_MODEL,
+    DEFAULT_CACHE_TTL,
     DEFAULT_IMAGE_MODEL,
     DEFAULT_IMAGE_QUALITY,
     DEFAULT_IMAGE_SIZE,
     DEFAULT_MODEL,
     DOMAIN,
+    RESPONSE_CACHE_MAX,
     SUBENTRY_AI_TASK_DATA,
     SUBENTRY_AI_TASK_EVALUATE,
     SUBENTRY_AI_TASK_IMAGE,
@@ -128,6 +135,12 @@ class OneMinAIBaseTaskEntity(ai_task.AITaskEntity):
             model=subentry.data.get(CONF_MODEL) or subentry.data.get(CONF_IMAGE_MODEL),
             entry_type=dr.DeviceEntryType.SERVICE,
         )
+        # Opt-in (cache_ttl > 0): an identical request is answered from memory.
+        # Only answers that were parsed successfully are stored.
+        ttl = float(subentry.data.get(CONF_CACHE_TTL, DEFAULT_CACHE_TTL))
+        self._cache: TTLCache[str, str] | None = (
+            TTLCache(RESPONSE_CACHE_MAX, ttl) if ttl > 0 else None
+        )
 
     def _raise_api_error(self, err: OneMinAIError) -> None:
         """Map a 1min.ai error to a HomeAssistantError (starts reauth on 401/403)."""
@@ -139,43 +152,86 @@ class OneMinAIBaseTaskEntity(ai_task.AITaskEntity):
             translation_placeholders={"error": str(err)},
         ) from err
 
+    async def _async_upload(
+        self, attachments: list[conversation.Attachment]
+    ) -> tuple[list[str], list[str]]:
+        """Upload the attachments in parallel: (image asset keys, other file ids).
+
+        Images go to ``attachments.images`` (asset key), any other file to
+        ``attachments.files`` (file id). The order of the attachments is kept.
+        """
+
+        async def upload(attachment: conversation.Attachment) -> tuple[bool, str]:
+            data = await self.hass.async_add_executor_job(
+                _read_attachment, attachment.path
+            )
+            asset = await self._client.upload_asset(
+                data, attachment.path.name, attachment.mime_type
+            )
+            if attachment.mime_type.startswith("image/") and asset.key:
+                return True, asset.key
+            if asset.file_id:
+                return False, asset.file_id
+            raise OneMinAIError(
+                f"1min.ai did not return a usable id for {attachment.path.name}"
+            )
+
+        results = await asyncio.gather(
+            *(upload(attachment) for attachment in attachments),
+            return_exceptions=True,
+        )
+        images: list[str] = []
+        files: list[str] = []
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+            (images if result[0] else files).append(result[1])
+        return images, files
+
     async def _async_chat(
         self,
         prompt: str,
         attachments: list[conversation.Attachment] | None = None,
-    ) -> str:
-        """Send one stateless chat request, mapping API errors to HA errors.
+        parse: Callable[[str], Any] | None = None,
+        cache_seed: str | None = None,
+    ) -> tuple[str, Any]:
+        """Send one stateless chat request: returns ``(text, parse(text))``.
 
-        Attachments are uploaded first: images go to ``attachments.images``
-        (asset key), any other file to ``attachments.files`` (file id).
+        ``parse`` turns the answer into the final result and raises a
+        HomeAssistantError when it is unusable: such an answer is never cached.
+        ``cache_seed`` replaces the prompt in the cache key (used to leave out
+        parts that change on every call, like the Home Assistant system prompt).
+        API errors are mapped to HA errors.
         """
-        images: list[str] = []
-        files: list[str] = []
+        parse = parse or (lambda text: text)
+        model = self._subentry.data.get(CONF_MODEL, DEFAULT_MODEL)
+        key: str | None = None
         try:
-            for attachment in attachments or []:
-                data = await self.hass.async_add_executor_job(
-                    _read_attachment, attachment.path
-                )
-                asset = await self._client.upload_asset(
-                    data, attachment.path.name, attachment.mime_type
-                )
-                if attachment.mime_type.startswith("image/") and asset.key:
-                    images.append(asset.key)
-                elif asset.file_id:
-                    files.append(asset.file_id)
-                else:
-                    raise OneMinAIError(
-                        f"1min.ai did not return a usable id for {attachment.path.name}"
-                    )
-            return await self._client.chat(
+            images, files = await self._async_upload(attachments or [])
+            if self._cache is not None:
+                key = hashlib.sha256(
+                    json.dumps(
+                        [model, cache_seed or prompt, images, files],
+                        ensure_ascii=False,
+                    ).encode()
+                ).hexdigest()
+                if (cached := self._cache.get(key)) is not None:
+                    _LOGGER.debug("%s: answered from the response cache", self.entity_id)
+                    return cached, parse(cached)
+            text = await self._client.chat(
                 prompt=prompt,
-                model=self._subentry.data.get(CONF_MODEL, DEFAULT_MODEL),
+                model=model,
                 images=images or None,
                 files=files or None,
             )
         except OneMinAIError as err:
             self._raise_api_error(err)
             raise  # pragma: no cover (_raise_api_error always raises)
+
+        parsed = parse(text)
+        if self._cache is not None and key is not None:
+            self._cache.set(key, text)
+        return text, parsed
 
 
 class OneMinAIDataEntity(OneMinAIBaseTaskEntity):
@@ -206,33 +262,43 @@ class OneMinAIDataEntity(OneMinAIBaseTaskEntity):
             None,
         ):
             parts.append(f"[System instructions: {system}]")
+        # What identifies the request: the HA system prompt is left out of the
+        # response cache key since it carries the current time.
+        seed_parts: list[str] = [task.instructions]
         parts.append(task.instructions)
         if task.structure:
             schema = _structure_to_json_schema(task.structure, chat_log)
-            parts.append(
+            schema_prompt = (
                 "Reply with ONLY a JSON object that matches this JSON schema. "
                 "No markdown, no code fence, no text before or after.\n"
                 f"{json.dumps(schema, ensure_ascii=False)}"
             )
+            parts.append(schema_prompt)
+            seed_parts.append(schema_prompt)
 
-        text = await self._async_chat("\n\n".join(parts), task.attachments)
+        def parse(text: str) -> Any:
+            if not task.structure:
+                return text
+            try:
+                return parse_json(text)
+            except json.JSONDecodeError as err:
+                _LOGGER.error(
+                    "Failed to parse JSON from 1min.ai: %s. Response: %s", err, text
+                )
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="json_parse_error"
+                ) from err
+
+        text, data = await self._async_chat(
+            "\n\n".join(parts),
+            task.attachments,
+            parse=parse,
+            cache_seed="\n\n".join(seed_parts),
+        )
 
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=self.entity_id, content=text)
         )
-
-        if not task.structure:
-            return ai_task.GenDataTaskResult(
-                conversation_id=chat_log.conversation_id, data=text
-            )
-
-        try:
-            data = parse_json(text)
-        except json.JSONDecodeError as err:
-            _LOGGER.error("Failed to parse JSON from 1min.ai: %s. Response: %s", err, text)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="json_parse_error"
-            ) from err
 
         return ai_task.GenDataTaskResult(
             conversation_id=chat_log.conversation_id, data=data
@@ -287,7 +353,21 @@ class OneMinAIEvaluateEntity(OneMinAIBaseTaskEntity):
         self, task: ai_task.EvaluationTask
     ) -> ai_task.EvaluationTaskResult:
         """Handle an evaluation task (Decisions): one stateless request."""
-        text = await self._async_chat(
+
+        def parse(text: str) -> dict[str, dict[str, Any]]:
+            try:
+                return parse_evaluation(text, task.questions)
+            except EvaluationParseError as err:
+                _LOGGER.error(
+                    "Invalid evaluation answer from 1min.ai: %s. Response: %s", err, text
+                )
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="evaluate_invalid_answer",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+
+        _, parsed = await self._async_chat(
             build_evaluation_prompt(
                 task.name,
                 task.state,
@@ -295,16 +375,8 @@ class OneMinAIEvaluateEntity(OneMinAIBaseTaskEntity):
                 has_attachments=bool(task.attachments),
             ),
             task.attachments,
+            parse=parse,
         )
-        try:
-            parsed = parse_evaluation(text, task.questions)
-        except EvaluationParseError as err:
-            _LOGGER.error("Invalid evaluation answer from 1min.ai: %s. Response: %s", err, text)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="evaluate_invalid_answer",
-                translation_placeholders={"error": str(err)},
-            ) from err
 
         answers: dict[str, ai_task.EvaluationAnswer] = {}
         for qid, answer in parsed.items():

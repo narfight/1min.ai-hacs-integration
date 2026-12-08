@@ -70,13 +70,20 @@ The integration is created with one **agent per specialisation** (subentries). O
 | Agent | Entity | Options |
 |-------|--------|---------|
 | **Conversation** (Assist) | `conversation.*` | model, system prompt, local control first, web search (+ number of sites, max words), history limit |
-| **AI Task: data** | `ai_task.*` | model (`ai_task.generate_data`, attachments) |
+| **AI Task: data** | `ai_task.*` | model, response cache (`ai_task.generate_data`, attachments) |
 | **AI Task: image** | `ai_task.*` | image model, size, quality (`ai_task.generate_image`) |
-| **AI Task: decisions** | `ai_task.*` | model (`ai_task.evaluate`, attachments; needs Home Assistant 2026.11+) |
+| **AI Task: decisions** | `ai_task.*` | model, response cache (`ai_task.evaluate`, attachments; needs Home Assistant 2026.11+) |
 
 A decision agent has no image option, an image agent has no chat model: each only shows what it uses. Defaults: model `gpt-4o-mini`, image model `gpt-image-1-mini`, size `1024x1024`, quality `medium`, system prompt "answer in the user's language", local control `true`, web search `false` (3 sites, 1000 words), history 10.
 
 Global option (integration **Options**): request timeout, `60` s by default (10 to 120).
+
+### Caches
+
+- **Model lists** (chat and image dropdowns) are kept for 1 h, and the last good list is reused if 1min.ai cannot be reached when the dropdown is opened.
+- **Uploaded attachments** are not uploaded twice: the same file (same content, name and type) reuses its 1min.ai ids for 1 h.
+- **Assist conversations** keep their 1min.ai conversation for 1 h of inactivity, also across a reload of the integration (changing an option). Changing the model or the system prompt of the agent starts a new one.
+- **AI Task response cache** (*data* and *decisions* agents, option *Cache identical answers*, **off by default**): an identical request gets the previous answer for the given number of seconds instead of using credits again. The key is the model, the instructions/data and the attachments; the Home Assistant system prompt is not part of it. Only answers that could be parsed are kept, and the cache is emptied on restart or reconfiguration. Leave it at `0` when each call must be answered afresh.
 
 ## Supported Models
 
@@ -240,7 +247,7 @@ The agent tries Assist's local intents itself (*Local Control First* option of t
 | **"Invalid API Key"** | Verify the key on [1min.ai dashboard](https://1min.ai), check internet connectivity |
 | **"Timeout"** | Increase `Request Timeout` in the integration options (max 120s), check 1min.ai status |
 | **No local intent match** | Normal behavior — falls back to 1min.ai API for non-home-automation queries |
-| **No conversation history** | History is kept by 1min.ai per Assist conversation (1h of inactivity max); check the debug logs for `Created new conversation` |
+| **No conversation history** | History is kept by 1min.ai per Assist conversation (1h of inactivity max); check the debug logs for `Created new conversation` / `Reusing conversation`. The system prompt is repeated every `history limit / 2` turns so it stays inside the history window |
 | **Model not available** | Check your 1min.ai account plan; some models require paid subscriptions |
 
 # Resources

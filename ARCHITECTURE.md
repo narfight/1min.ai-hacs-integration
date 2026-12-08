@@ -3,7 +3,8 @@
 ```
 custom_components/oneminai/
 ├── __init__.py       # runtime_data (client), oneminai.ask service, v1 -> v2 migration
-├── api.py            # async client for 1min.ai (chat-with-ai, conversations, assets upload)
+├── api.py            # async client for 1min.ai (chat-with-ai, conversations, assets upload, model/asset caches)
+├── cache.py          # TTLCache: TTL + LRU, no HA import (unit-testable)
 ├── conversation.py   # Assist conversation entity (one per conversation subentry)
 ├── ai_task.py        # 3 AI Task entities: data (generate_data), image, decisions (evaluate)
 ├── evaluate.py       # evaluate prompt + answer parsing (no HA import, unit-testable)
@@ -25,9 +26,11 @@ Assist -> OneMinAIConversationEntity._async_handle_message(user_input, chat_log)
        otherwise async_process()           -> return its result
        any failure / NO_INTENT_MATCH       -> go to 2
   2. _async_process_llm
-       cleanup cache (TTL 1 h, LRU, max 100)
        reuse or create the 1min.ai conversation for chat_log.conversation_id
-       prepend the system prompt on the first turn (or every turn if no remote conversation)
+         (cache in hass.data, sliding TTL 1 h, LRU max 100, survives an entry reload;
+          a new (model, system prompt) starts a new remote conversation)
+       prepend the system prompt on the first turn, every history_limit // 2 turns,
+         and on every turn if there is no remote conversation
        OneMinAIClient.chat() -> answer
        chat_log.async_add_assistant_content_without_tools(answer)
 ```
@@ -43,6 +46,17 @@ Assist -> OneMinAIConversationEntity._async_handle_message(user_input, chat_log)
 ## API client
 
 `POST https://api.1min.ai/api/chat-with-ai` with header `API-KEY`. One `asyncio.timeout` (option `request_timeout`) covers request and body. No retry. 401/403 raise `OneMinAIAuthError`; other HTTP errors, timeouts, connection and JSON errors raise `OneMinAIError`.
+
+## Caches
+
+| What | Where | Key | Lifetime |
+|------|-------|-----|----------|
+| Chat / image model lists | `OneMinAIClient._catalogs` | `chat` / `image` | 1 h; last good copy served if the refresh fails (never on auth errors) |
+| Uploaded assets | `OneMinAIClient._assets` | sha256(content) + mime + name | 1 h, max 32 |
+| Remote conversations | `hass.data[DOMAIN][subentry_id]` | HA `conversation_id` | 1 h of inactivity (sliding), max 100 |
+| AI Task answers | entity `_cache` (opt-in `cache_ttl`) | sha256(model, instructions or prompt, image keys, file ids) | `cache_ttl` s, max 64; stored only after a successful parse |
+
+Image generation, `oneminai.ask` and conversations are never response-cached.
 
 ## Errors
 

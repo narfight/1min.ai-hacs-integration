@@ -27,6 +27,7 @@ CONF_REQUEST_TIMEOUT = "request_timeout"
 CONF_IMAGE_MODEL = "image_model"
 CONF_IMAGE_SIZE = "image_size"
 CONF_IMAGE_QUALITY = "image_quality"
+CONF_CACHE_TTL = "cache_ttl"
 
 DEFAULT_MODEL = "gpt-4o-mini"
 DEFAULT_WEB_SEARCH = False
@@ -38,6 +39,9 @@ DEFAULT_REQUEST_TIMEOUT = 60
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 DEFAULT_IMAGE_SIZE = "1024x1024"
 DEFAULT_IMAGE_QUALITY = "medium"
+# AI Task response cache (data / decisions): seconds, 0 = off. Opt-in because an
+# identical request normally deserves a fresh answer.
+DEFAULT_CACHE_TTL = 0
 
 # Image generation runs asynchronously on 1min.ai and is polled until done.
 IMAGE_MAX_WAIT = 180  # seconds, total
@@ -52,7 +56,16 @@ DEFAULT_SYSTEM_PROMPT = (
 
 # Memory management
 MAX_CONVERSATION_CACHE = 100
-CONVERSATION_CACHE_TTL = 3600  # 1 hour
+CONVERSATION_CACHE_TTL = 3600  # 1 hour of inactivity
+
+# Model lists change rarely and the options flow asks for them every time it opens.
+MODELS_CACHE_TTL = 3600
+# Uploaded assets stay in the 1min.ai storage (no delete endpoint), so an
+# identical file does not need to be uploaded again.
+ASSET_CACHE_MAX = 32
+ASSET_CACHE_TTL = 3600
+# AI Task response cache (only used when the agent's cache_ttl option is > 0).
+RESPONSE_CACHE_MAX = 64
 
 # Liste indicative (IDs cités dans la doc 1min.ai, la liste réelle dépend du compte)
 SUPPORTED_MODELS = [

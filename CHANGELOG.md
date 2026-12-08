@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **AI Task response cache** (*data* and *decisions* agents, option *Cache identical answers*, seconds, `0` = off, off by default): an identical request is answered from memory. Only answers that parsed correctly are cached; the HA system prompt (it carries the current time) is left out of the key.
+- Model lists (chat and image) are cached for 1 h; the last good list is used when 1min.ai cannot be reached.
+- Uploaded attachments are cached by content for 1 h: the same file is not uploaded twice.
+- `cache.py`: small `TTLCache` (TTL + LRU) and unit tests (`test_cache.py`, `test_api_cache.py`).
+
+### Changed
+- Attachments of an AI Task are uploaded in parallel instead of one after the other.
+- Assist conversations: the cache lives in `hass.data`, so a chat survives a reload of the integration; a changed model or system prompt starts a new 1min.ai conversation.
+
+### Fixed
+- Conversation cache: when it was full, the entry about to be reused could be evicted before the lookup, and an entry was evicted even when no new one was added.
+- The system prompt was only sent on the first turn: after `history limit` messages it left the history window and the agent forgot it. It is now repeated every `history limit / 2` turns.
+
 ## [2.0.0]
 
 ### Changed (config structure: automatic migration)

@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import mimetypes
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 import aiohttp
 
+from .cache import TTLCache
 from .const import (
+    ASSET_CACHE_MAX,
+    ASSET_CACHE_TTL,
     ASSETS_ENDPOINT,
     CHAT_ENDPOINT,
     CHAT_TYPE,
@@ -24,6 +29,7 @@ from .const import (
     IMAGE_POLL_INTERVAL,
     IMAGE_MODELS_ENDPOINT,
     IMAGE_TYPE,
+    MODELS_CACHE_TTL,
     MODELS_ENDPOINT,
     RESULTS_ENDPOINT,
 )
@@ -83,6 +89,14 @@ class OneMinAIClient:
         self._session = session
         self._api_key = api_key
         self._timeout = timeout
+        # Model catalogs: fresh copy for MODELS_CACHE_TTL, last good copy kept
+        # as a fallback when 1min.ai cannot be reached.
+        self._catalogs: TTLCache[str, Any] = TTLCache(2, MODELS_CACHE_TTL)
+        self._last_catalogs: dict[str, Any] = {}
+        # Uploaded files, by content: the same file is not uploaded twice.
+        self._assets: TTLCache[str, UploadedAsset] = TTLCache(
+            ASSET_CACHE_MAX, ASSET_CACHE_TTL
+        )
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -127,12 +141,40 @@ class OneMinAIClient:
     async def _post(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", url, payload)
 
+    async def _cached_catalog[T: (list[str], dict[str, str])](
+        self, name: str, fetch: Callable[[], Awaitable[T]]
+    ) -> T:
+        """Return a model catalog from the cache, else from ``fetch``.
+
+        The options flow asks for the catalogs each time it opens. If the refresh
+        fails (but the key is fine), the last good copy is served instead of
+        degrading the dropdown to the built-in list.
+        """
+        if (cached := self._catalogs.get(name)) is not None:
+            return cached
+        try:
+            catalog = await fetch()
+        except OneMinAIAuthError:
+            raise
+        except OneMinAIError as err:
+            if (last := self._last_catalogs.get(name)) is not None:
+                _LOGGER.debug("Using the last known %s model list (%s)", name, err)
+                return last
+            raise
+        self._catalogs.set(name, catalog)
+        self._last_catalogs[name] = catalog
+        return catalog
+
     async def list_models(self) -> list[str]:
         """Return the chat model IDs offered by 1min.ai (OpenAI-compatible list).
 
         This catalog only covers chat models; there is no documented endpoint
-        listing image models.
+        listing image models. The result is cached (see ``_cached_catalog``).
         """
+        # A copy: callers (the options flow) insert the current model in the list.
+        return list(await self._cached_catalog("chat", self._fetch_models))
+
+    async def _fetch_models(self) -> list[str]:
         data = await self._request(
             "GET",
             MODELS_ENDPOINT,
@@ -156,8 +198,12 @@ class OneMinAIClient:
         """Return {modelId: name} of the ACTIVE IMAGE_GENERATOR models.
 
         Uses the endpoint of the 1min.ai web app. It is not part of the public API
-        docs, so callers must be ready for it to be refused.
+        docs, so callers must be ready for it to be refused. The result is cached
+        (see ``_cached_catalog``).
         """
+        return dict(await self._cached_catalog("image", self._fetch_image_models))
+
+    async def _fetch_image_models(self) -> dict[str, str]:
         data = await self._request("GET", IMAGE_MODELS_ENDPOINT)
         items = data.get("models")
         if not isinstance(items, list):
@@ -177,7 +223,15 @@ class OneMinAIClient:
     async def upload_asset(
         self, data: bytes, filename: str, mime_type: str
     ) -> UploadedAsset:
-        """Upload a file to the Asset API (multipart, field ``asset``)."""
+        """Upload a file to the Asset API (multipart, field ``asset``).
+
+        Uploaded files stay in the 1min.ai storage, so the same content (same
+        name and type) is uploaded once and its ids are reused for a while.
+        """
+        cache_key = f"{hashlib.sha256(data).hexdigest()}:{mime_type}:{filename}"
+        if (cached := self._assets.get(cache_key)) is not None:
+            _LOGGER.debug("Asset %s already uploaded, reusing its ids", filename)
+            return cached
         form = aiohttp.FormData()
         form.add_field("asset", data, filename=filename, content_type=mime_type)
         # No Content-Type: aiohttp sets multipart/form-data with its boundary.
@@ -190,7 +244,9 @@ class OneMinAIClient:
         file_id = content.get("uuid") if isinstance(content, dict) else None
         if not key and not file_id:
             raise OneMinAIError("Unexpected asset upload response from 1min.ai")
-        return UploadedAsset(key=key, file_id=file_id)
+        uploaded = UploadedAsset(key=key, file_id=file_id)
+        self._assets.set(cache_key, uploaded)
+        return uploaded
 
     async def validate(self, model: str) -> None:
         """Validate the API key with a tiny non-streaming request."""

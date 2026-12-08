@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import logging
-import time
-from collections import OrderedDict
+from dataclasses import dataclass
 from typing import Literal
 
 from homeassistant.components import conversation
@@ -15,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import OneMinAIConfigEntry
 from .api import OneMinAIAuthError, OneMinAIClient, OneMinAIError
+from .cache import TTLCache
 from .const import (
     CONF_HISTORY_LIMIT,
     CONF_LOCAL_CONTROL,
@@ -37,6 +37,34 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class _RemoteConversation:
+    """A 1min.ai conversation bound to one Assist conversation."""
+
+    remote_id: str
+    # (model, system prompt) it was created for: a change starts a new one.
+    fingerprint: tuple[str, str]
+    turns: int = 0  # answered turns, to know when to repeat the system prompt
+
+
+def _conversation_cache(
+    hass: HomeAssistant, subentry_id: str
+) -> TTLCache[str, _RemoteConversation]:
+    """Return the conversation cache of an agent.
+
+    It lives in ``hass.data`` rather than on the entity: changing an option
+    reloads the entry, and a chat in progress should survive that.
+    """
+    caches: dict[str, TTLCache[str, _RemoteConversation]] = hass.data.setdefault(
+        DOMAIN, {}
+    )
+    if (cache := caches.get(subentry_id)) is None:
+        cache = caches[subentry_id] = TTLCache(
+            MAX_CONVERSATION_CACHE, CONVERSATION_CACHE_TTL, sliding=True
+        )
+    return cache
 
 
 async def async_setup_entry(
@@ -80,11 +108,8 @@ class OneMinAIConversationEntity(
             self._attr_supported_features = (
                 conversation.ConversationEntityFeature.CONTROL
             )
-        # HA conversation_id -> (1min.ai conversation uuid, last_used monotonic)
-        # Ordered from least to most recently used.
-        self._remote_conversations: OrderedDict[str, tuple[str, float]] = (
-            OrderedDict()
-        )
+        # HA conversation_id -> 1min.ai conversation (set once hass is known).
+        self._remote_conversations: TTLCache[str, _RemoteConversation]
 
     @property
     def supported_languages(self) -> list[str] | Literal["*"]:
@@ -94,28 +119,15 @@ class OneMinAIConversationEntity(
     async def async_added_to_hass(self) -> None:
         """Register the agent when added."""
         await super().async_added_to_hass()
+        self._remote_conversations = _conversation_cache(
+            self.hass, self._subentry.subentry_id
+        )
         conversation.async_set_agent(self.hass, self._entry, self)
 
     async def async_will_remove_from_hass(self) -> None:
         """Unregister the agent when removed."""
         conversation.async_unset_agent(self.hass, self._entry)
         await super().async_will_remove_from_hass()
-
-    def _cleanup_conversation_cache(self) -> None:
-        """Drop expired entries, then the least recently used ones."""
-        now = time.monotonic()
-        for conv_id in [
-            conv_id
-            for conv_id, (_, last_used) in self._remote_conversations.items()
-            if now - last_used > CONVERSATION_CACHE_TTL
-        ]:
-            del self._remote_conversations[conv_id]
-            _LOGGER.debug("Expired conversation from cache: %s", conv_id)
-
-        # Keep room for the entry about to be added.
-        while len(self._remote_conversations) >= MAX_CONVERSATION_CACHE:
-            conv_id, _ = self._remote_conversations.popitem(last=False)
-            _LOGGER.debug("Cache full, evicted conversation: %s", conv_id)
 
     async def _async_handle_message(
         self,
@@ -183,49 +195,50 @@ class OneMinAIConversationEntity(
         options = self._subentry.data
         model = options.get(CONF_MODEL, DEFAULT_MODEL)
         system_prompt = options.get(CONF_SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT)
+        history_limit = int(options.get(CONF_HISTORY_LIMIT, DEFAULT_HISTORY_LIMIT))
         conversation_id = chat_log.conversation_id
+        fingerprint = (model, system_prompt)
 
-        self._cleanup_conversation_cache()
         intent_response = intent.IntentResponse(language=user_input.language)
 
         try:
-            cached = self._remote_conversations.get(conversation_id)
-            is_new = cached is None
-            if cached is None:
+            remote = self._remote_conversations.get(conversation_id)
+            if remote is not None and remote.fingerprint != fingerprint:
+                _LOGGER.debug("Model or prompt changed, new conversation")
+                remote = None
+            if remote is None:
                 remote_id = await self._client.create_conversation(
                     f"Home Assistant {conversation_id[:8]}", model
                 )
                 _LOGGER.debug("Created new conversation: %s", conversation_id)
+                # Only cache real remote conversations: if creation failed the
+                # chat stays stateless and is retried on the next turn.
+                if remote_id:
+                    remote = _RemoteConversation(remote_id, fingerprint)
+                    self._remote_conversations.set(conversation_id, remote)
             else:
-                remote_id = cached[0]
                 _LOGGER.debug("Reusing conversation: %s", conversation_id)
 
-            # Only cache real remote conversations: if creation failed the chat
-            # stays stateless and is retried on the next turn.
-            if remote_id:
-                self._remote_conversations[conversation_id] = (
-                    remote_id,
-                    time.monotonic(),
-                )
-                self._remote_conversations.move_to_end(conversation_id)
-
-            # The system prompt rides on the first turn, or on every turn when
-            # there is no remote history to carry it.
+            # 1min.ai only replays the last `history_limit` messages, so the
+            # system prompt must ride on the first turn, again before it slides
+            # out of that window, and on every turn when there is no remote
+            # history to carry it.
             prompt = user_input.text
-            if system_prompt and (is_new or not remote_id):
+            resend_every = max(1, history_limit // 2)
+            if system_prompt and (remote is None or remote.turns % resend_every == 0):
                 prompt = f"[System instructions: {system_prompt}]\n\n{prompt}"
 
             answer = await self._client.chat(
                 prompt=prompt,
                 model=model,
-                conversation_id=remote_id,
+                conversation_id=remote.remote_id if remote else None,
                 web_search=options.get(CONF_WEB_SEARCH, DEFAULT_WEB_SEARCH),
                 num_of_site=int(options.get(CONF_NUM_OF_SITE, DEFAULT_NUM_OF_SITE)),
                 max_word=int(options.get(CONF_MAX_WORD, DEFAULT_MAX_WORD)),
-                history_limit=int(
-                    options.get(CONF_HISTORY_LIMIT, DEFAULT_HISTORY_LIMIT)
-                ),
+                history_limit=history_limit,
             )
+            if remote is not None:
+                remote.turns += 1
         except OneMinAIAuthError as err:
             _LOGGER.error("1min.ai rejected the API key: %s", err)
             self._entry.async_start_reauth(self.hass)

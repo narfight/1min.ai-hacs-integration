@@ -74,7 +74,11 @@
           "title": "AI Task : données",
           "data": {
             "name": "Nom",
-            "model": "Modèle IA"
+            "model": "Modèle IA",
+            "cache_ttl": "Mettre en cache les réponses identiques (secondes, 0 = désactivé)"
+          },
+          "data_description": {
+            "cache_ttl": "Une requête identique (mêmes instructions, données et fichiers) reçoit la réponse précédente au lieu d'une nouvelle, pendant ce nombre de secondes. Économise des crédits pour les déclenchements répétés ; laisser à 0 si chaque appel doit obtenir une réponse neuve. Seules les réponses exploitables sont conservées ; le cache est vidé au redémarrage de Home Assistant ou à la reconfiguration de l'agent."
           }
         }
       },
@@ -116,7 +120,11 @@
           "title": "AI Task : décisions",
           "data": {
             "name": "Nom",
-            "model": "Modèle IA"
+            "model": "Modèle IA",
+            "cache_ttl": "Mettre en cache les réponses identiques (secondes, 0 = désactivé)"
+          },
+          "data_description": {
+            "cache_ttl": "Une requête identique (mêmes instructions, données et fichiers) reçoit la réponse précédente au lieu d'une nouvelle, pendant ce nombre de secondes. Économise des crédits pour les déclenchements répétés ; laisser à 0 si chaque appel doit obtenir une réponse neuve. Seules les réponses exploitables sont conservées ; le cache est vidé au redémarrage de Home Assistant ou à la reconfiguration de l'agent."
           }
         }
       },

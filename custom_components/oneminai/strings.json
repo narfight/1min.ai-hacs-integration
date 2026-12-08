@@ -74,7 +74,11 @@
           "title": "AI Task: data",
           "data": {
             "name": "Name",
-            "model": "AI model"
+            "model": "AI model",
+            "cache_ttl": "Cache identical answers (seconds, 0 = off)"
+          },
+          "data_description": {
+            "cache_ttl": "An identical request (same instructions, data and files) gets the previous answer instead of a new one, for this many seconds. Saves credits for repeated triggers; leave at 0 if every call should be answered afresh. Only usable answers are kept; the cache is emptied when Home Assistant restarts or the agent is reconfigured."
           }
         }
       },
@@ -116,7 +120,11 @@
           "title": "AI Task: decisions",
           "data": {
             "name": "Name",
-            "model": "AI model"
+            "model": "AI model",
+            "cache_ttl": "Cache identical answers (seconds, 0 = off)"
+          },
+          "data_description": {
+            "cache_ttl": "An identical request (same instructions, data and files) gets the previous answer instead of a new one, for this many seconds. Saves credits for repeated triggers; leave at 0 if every call should be answered afresh. Only usable answers are kept; the cache is emptied when Home Assistant restarts or the agent is reconfigured."
           }
         }
       },
